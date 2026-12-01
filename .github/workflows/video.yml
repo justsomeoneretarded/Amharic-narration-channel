@@ -5,7 +5,9 @@ on:
     inputs:
       topic:
         description: Any subject or working title in English or Amharic
-        required: true
+        type: string
+      episode:
+        description: Optional reviewed script filename from examples/ instead of a topic
         type: string
       brief:
         description: Optional angle, audience, or details
@@ -64,6 +66,7 @@ jobs:
           GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image-preview' }}
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           YOUTUBE_URLS: ${{ inputs.youtube_urls }}
+          EPISODE: ${{ inputs.episode }}
           TOPIC: ${{ inputs.topic }}
           BRIEF: ${{ inputs.brief }}
           MINUTES: ${{ inputs.minutes }}
@@ -71,7 +74,16 @@ jobs:
           MODE: ${{ inputs.mode }}
           ILLUSTRATE: ${{ inputs.illustrate }}
         run: |
-          args=(--topic="$TOPIC" --brief="$BRIEF" --minutes="$MINUTES" --voice="$VOICE")
+          args=(--minutes="$MINUTES" --voice="$VOICE")
+          if [[ -n "$EPISODE" ]]; then
+            if [[ -n "$TOPIC" || ! "$EPISODE" =~ ^[A-Za-z0-9_-]+\.json$ || ! -f "examples/$EPISODE" ]]; then
+              echo "Supply an existing examples/ JSON filename or a topic."
+              exit 1
+            fi
+            args+=(--episode="examples/$EPISODE")
+          else
+            args+=(--topic="$TOPIC" --brief="$BRIEF")
+          fi
           if [[ "$MODE" == plan ]]; then args+=(--plan-only); fi
           if [[ "$ILLUSTRATE" == true ]]; then args+=(--illustrate); fi
           read -r -a urls <<< "$YOUTUBE_URLS"

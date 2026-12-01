@@ -15,6 +15,8 @@ Example topic **How Bitcoin works**. Example brief **Follow a single transaction
 
 The default writing model is `gemini-3.1-flash-lite`. Set the repository variable `GEMINI_MODEL` to another Gemini model that supports Google Search grounding if your project needs a different model. Duration is an editorial target. The delivered runtime is measured after rendering and recorded in `quality.json`. Successful provider responses are cached so a rerun with the same inputs can reuse completed work while the cache is available.
 
+To render a reviewed script already in the repo, leave **topic** blank and enter its filename in **episode**, for example `spotlight.json`. This starts from the script and skips live research.
+
 The TTS model defaults to `gemini-3.8-flash-tts`, the same model used by History of Countries. Illustration generation defaults to `gemini-3.1-flash-image-preview`. Override either with the Actions variable or local environment variable `GEMINI_TTS_MODEL` or `GEMINI_IMAGE_MODEL`.
 
 ## Run locally
