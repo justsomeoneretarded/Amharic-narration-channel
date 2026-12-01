@@ -1,0 +1,43 @@
+import base64
+from http.cookiejar import MozillaCookieJar
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from amharic_video import providers, youtube
+
+
+class ProvidersTest(unittest.TestCase):
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
+    @patch("amharic_video.providers.json_post")
+    def test_amharic_text_goes_directly_to_gemini_tts(self, post):
+        wav = b"RIFF-fixture"
+        post.return_value = {"steps": [{"type": "model_output", "content": [
+            {"type": "audio", "data": base64.b64encode(wav).decode()}
+        ]}]}
+        text = "እንዴት ናችሁ?"
+        self.assertEqual(providers.synthesize(text, "Charon", "gemini-3.8-flash-tts"), wav)
+        url, payload, headers = post.call_args.args
+        self.assertTrue(url.endswith("/v1beta/interactions"))
+        self.assertEqual(payload["input"][0]["content"][0]["text"], text)
+        self.assertEqual(payload["generation_config"]["speech_config"], [{"voice": "Charon"}])
+        self.assertEqual(headers["x-goog-api-key"], "test-key")
+
+    def test_youtube_cookie_filter_and_video_url(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cookies.txt"
+            contents = (
+                "# Netscape HTTP Cookie File\n"
+                ".youtube.com\tTRUE\t/\tTRUE\t0\tSESSION\ttest\n"
+                ".example.com\tTRUE\t/\tTRUE\t0\tSESSION\tother\n"
+            )
+            self.assertEqual(youtube.prepare_cookies(path, contents), ["--cookies", str(path)])
+            jar = MozillaCookieJar(str(path))
+            jar.load(ignore_discard=True, ignore_expires=True)
+            self.assertEqual([cookie.domain for cookie in jar], [".youtube.com"])
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(youtube.video_url("https://youtu.be/abcdefghijk"),
+                         "https://www.youtube.com/watch?v=abcdefghijk")
+        with self.assertRaises(ValueError):
+            youtube.video_url("https://www.youtube.com.example.com/watch?v=abcdefghijk")

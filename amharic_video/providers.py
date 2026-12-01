@@ -6,7 +6,6 @@ import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from xml.sax.saxutils import escape
 
 
 def secret(name):
@@ -97,32 +96,52 @@ Use conceptual illustrations for real people and events. Avoid repeating visuals
     return episode, grounding
 
 
-def synthesize(text, voice):
-    region = secret("AZURE_SPEECH_REGION")
-    if not re.fullmatch(r"[a-z][a-z0-9-]*", region):
-        raise ValueError("AZURE_SPEECH_REGION must be an Azure region name")
-    ssml = (
-        '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="am-ET">'
-        f'<voice name="{voice}">{escape(text)}</voice></speak>'
+def synthesize(text, voice, model):
+    payload = {
+        "model": model,
+        "input": [{"type": "user_input", "content": [{
+            "type": "text", "text": text,
+            "annotations": [{"type": "speech_metadata", "style": (
+                "Speak in natural Ethiopian Amharic as a documentary narrator. "
+                "Read only the supplied text, exactly as written, with clear pronunciation "
+                "and a calm, conversational pace."
+            )}],
+        }]}],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": voice}]},
+        "store": False,
+    }
+    result = json_post("https://generativelanguage.googleapis.com/v1beta/interactions",
+                       payload, {"x-goog-api-key": secret("GEMINI_API_KEY")})
+    blocks = [
+        part for step in result.get("steps", []) if step.get("type") == "model_output"
+        for part in step.get("content", []) if part.get("type") == "audio"
+    ]
+    if not blocks:
+        raise RuntimeError("Gemini TTS returned no audio")
+    audio = base64.b64decode(blocks[-1]["data"], validate=True)
+    if not audio.startswith(b"RIFF"):
+        raise RuntimeError("Gemini TTS did not return WAV audio")
+    return audio
+
+
+def illustrate(visual, model):
+    result = json_post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        {
+            "contents": [{"parts": [{"text": (
+                "Create a sophisticated, clearly illustrated editorial visual for an Amharic "
+                "YouTube video. No lettering or logos. Scene: " + visual
+            )}]}],
+            "generationConfig": {
+                "responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "16:9"},
+            },
+        },
+        {"x-goog-api-key": secret("GEMINI_API_KEY")}, timeout=180,
     )
-    return post(f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1", ssml.encode(), {
-        "Ocp-Apim-Subscription-Key": secret("AZURE_SPEECH_KEY"),
-        "Content-Type": "application/ssml+xml",
-        "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm",
-        "User-Agent": "amharic-narration-channel",
-    })
-
-
-def illustrate(visual):
-    result = json_post("https://api.openai.com/v1/images/generations", {
-        "model": "gpt-image-1",
-        "size": "1536x1024",
-        "quality": "medium",
-        "output_format": "png",
-        "prompt": (
-            "Create a sophisticated editorial illustration for an Amharic YouTube video. "
-            "Clearly illustrated, no text or logos. Compose the main subject centrally for a 16:9 edit. "
-            "Use warm gold, muted blue and deep navy where appropriate. Scene: " + visual
-        ),
-    }, {"Authorization": "Bearer " + secret("OPENAI_API_KEY")}, timeout=180)
-    return base64.b64decode(result["data"][0]["b64_json"], validate=True)
+    for candidate in result.get("candidates", []):
+        for part in candidate.get("content", {}).get("parts", []):
+            image = part.get("inlineData", {})
+            if image.get("mimeType") in {"image/jpeg", "image/png"}:
+                return base64.b64decode(image["data"], validate=True)
+    raise RuntimeError("Gemini returned no PNG or JPEG illustration")

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -117,16 +118,21 @@ def timecode(sample, separator=","):
 def narrate(episode, voice, cache, tmp, fixture=None):
     scenes, subtitles = [], []
     position = 0
+    model = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
     with wave.open(str(tmp / "narration.wav"), "wb") as master:
         master.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
         for scene in episode["scenes"]:
             scene_start = position
             for cue in scene["cues"]:
-                path = fixture or cache / (cache_key("azure-v1", voice, cue) + ".wav")
+                path = fixture or cache / (cache_key("gemini-speech-v1", model, voice, cue) + ".wav")
                 if path.exists():
                     frames = read_wave(path)
                 else:
-                    frames = write_bytes(path, providers.synthesize(cue, voice), read_wave)
+                    raw = tmp / "gemini.wav"
+                    raw.write_bytes(providers.synthesize(cue, voice, model))
+                    normalized = tmp / "gemini-normalized.wav"
+                    ffmpeg("-i", str(raw), "-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", str(normalized))
+                    frames = write_bytes(path, normalized.read_bytes(), read_wave)
                 end = position + len(frames) // 2
                 subtitles.append((position, end, cue))
                 master.writeframes(frames)
@@ -178,7 +184,7 @@ def visual_input(asset, image, seconds):
         )
     if image:
         return ["-i", str(image)], (
-            "scale=1700:-2,crop=1600:900,"
+            "scale=1700:956:force_original_aspect_ratio=increase,crop=1600:900,"
             f"zoompan=z='min(1.0+0.0004*on,1.12)':x='iw/2-iw/zoom/2':"
             f"y='ih/2-ih/zoom/2':d={math.ceil(seconds * FPS)}:s=1280x720:fps={FPS},setsar=1"
         )
@@ -202,17 +208,18 @@ def render(episode, scenes, music, visuals, generate, cache, tmp):
     shutil.copyfile(font, tmp / "font.ttf")
     records = []
     first_image = None
+    image_model = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image-preview")
     previous_frame = 0
     for i, (scene, (start, end)) in enumerate(zip(episode["scenes"], scenes), 1):
         print(f"Rendering scene {i}/{len(scenes)}", flush=True)
         asset = visuals.get(str(i))
         image = None
         if generate and asset is None:
-            image = cache / (cache_key("illustration-v1", scene["visual"]) + ".png")
+            image = cache / (cache_key("gemini-illustration-v1", image_model, scene["visual"]) + ".img")
             if not image.exists():
-                content = providers.illustrate(scene["visual"])
-                if not content.startswith(b"\x89PNG\r\n\x1a\n"):
-                    raise ValueError("Illustration provider did not return a PNG")
+                content = providers.illustrate(scene["visual"], image_model)
+                if not content.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+                    raise ValueError("Gemini did not return a PNG or JPEG")
                 write_bytes(image, content)
             first_image = first_image or image
         frames = math.ceil(end * FPS / RATE) - previous_frame

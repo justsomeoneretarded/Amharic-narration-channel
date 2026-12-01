@@ -7,13 +7,13 @@ import tempfile
 import wave
 from pathlib import Path
 
-from . import production, providers
+from . import production, providers, youtube
 
 DELIVERABLES = (
     "final.mp4", "thumbnail.jpg", "captions.am.srt", "narration.wav",
     "episode.json", "research.json", "sources.json", "youtube.json", "description.txt", "quality.json",
 )
-VOICES = ("am-ET-MekdesNeural", "am-ET-AmehaNeural")
+VOICES = ("Charon", "Kore", "Puck", "Fenrir", "Orus", "Aoede")
 
 
 def main():
@@ -26,6 +26,8 @@ def main():
     parser.add_argument("--voice", choices=VOICES, default=VOICES[0])
     parser.add_argument("--illustrate", action="store_true", help="Generate illustrations for scenes without supplied visuals")
     parser.add_argument("--media", type=Path, help="JSON manifest of your footage, stills, or music")
+    parser.add_argument("--youtube-url", action="append", default=[],
+                        help="YouTube clip cleared for reuse; repeat to fill scenes in order")
     parser.add_argument("--output", type=Path, default=Path("work/output"))
     parser.add_argument("--cache", type=Path, default=Path("work/cache"))
     args = parser.parse_args()
@@ -76,6 +78,7 @@ def produce(args, fixture=None):
         if not args.plan_only:
             print("Creating Amharic narration and timed subtitles", flush=True)
             timeline = production.narrate(episode, args.voice, cache, tmp, fixture)
+            visuals.update(youtube.download(getattr(args, "youtube_url", []), tmp, visuals, len(timeline)))
             records = production.render(episode, timeline, music, visuals, args.illustrate, cache, tmp)
             production.package(episode, records, music, tmp, args.minutes)
         files = ("episode.json", "research.json") if args.plan_only else DELIVERABLES

@@ -35,7 +35,7 @@ class ProductionTest(unittest.TestCase):
             output = root / "output"
             produce(SimpleNamespace(
                 output=output, cache=root / "cache", episode=EXAMPLE, media=media,
-                plan_only=False, voice="am-ET-MekdesNeural", illustrate=False, minutes=0.5,
+                plan_only=False, voice="Charon", illustrate=False, minutes=0.5,
             ), fixture=voice)
             self.assertEqual({file.name for file in output.iterdir()}, set(DELIVERABLES))
             self.assertAlmostEqual(float(inspect(output / "final.mp4")["format"]["duration"]), 2.6, delta=0.12)
@@ -61,7 +61,7 @@ class ProductionTest(unittest.TestCase):
             with patch("amharic_video.providers.illustrate", return_value=png.read_bytes()) as illustrate:
                 produce(SimpleNamespace(
                     output=output, cache=root / "cache", episode=EXAMPLE, media=None,
-                    plan_only=False, voice="am-ET-AmehaNeural", illustrate=True, minutes=0.5,
+                    plan_only=False, voice="Kore", illustrate=True, minutes=0.5,
                 ), fixture=voice)
             self.assertEqual(illustrate.call_count, 2)
             metadata = json.loads((output / "youtube.json").read_text(encoding="utf-8"))
