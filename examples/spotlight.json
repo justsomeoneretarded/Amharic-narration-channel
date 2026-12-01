@@ -1,0 +1,30 @@
+{
+  "title": "ሰዎች ለእኛ ምን ያህል ትኩረት ይሰጣሉ?",
+  "description": "ሌሎች ሰዎች ስህተታችንን ምን ያህል እንደሚያስተውሉ ለምን አጋንነን እናስባለን?",
+  "thumbnail_text": "ሁሉም እያዩኝ ነው?",
+  "tags": ["ሥነ ልቦና", "Spotlight effect"],
+  "sources": [
+    {
+      "title": "Gilovich, Medvec and Savitsky, The spotlight effect in social judgment",
+      "url": "https://doi.org/10.1037/0022-3514.78.2.211"
+    }
+  ],
+  "scenes": [
+    {
+      "heading": "ሁሉም እያዩኝ ነው?",
+      "cues": [
+        "ልብስህ ላይ ቡና ፈሶ ወደ ክፍል ገባህ እንበል።",
+        "ሁሉም ሰው ያንን እድፍ ያየው ሊመስልህ ይችላል።"
+      ],
+      "visual": "An illustrated coffee stain on a sweater, with softly drawn classmates focused on their own activities."
+    },
+    {
+      "heading": "የሌሎችን ትኩረት ማጋነን",
+      "cues": [
+        "ለእኛ ጎልቶ የሚታይ ነገር ለሌሎችም ጎልቶ የሚታይ ይመስለናል።",
+        "ሰዎች ግን ብዙውን ጊዜ በራሳቸው ጉዳይ የተጠመዱ ናቸው።"
+      ],
+      "visual": "A conceptual editorial scene of several people focused on different everyday tasks, with one figure imagining a spotlight."
+    }
+  ]
+}

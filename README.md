@@ -1,0 +1,70 @@
+# Amharic Narration Channel
+
+Produce YouTube videos in Amharic from an open-ended topic and an optional editorial brief. The same pipeline works for biographies, religious and cultural history, company stories, technology explainers, psychology, philosophy, and other narration topics. Enter the topic in English or Amharic.
+
+The workflow carries forward the production stages from [History of Countries](https://github.com/justsomeoneretarded/history-of-countries). Gemini researches the subject with Google Search and writes a scene-based Amharic script with a structure suited to the topic. Azure Speech reads it in Amharic. Each subtitle cue uses the duration of its actual narration audio. FFmpeg assembles the scenes, mixes optional music under the voice, and checks that the finished video decodes and that its duration matches the narration.
+
+## Run from GitHub Actions
+
+1. In this repo, open **Settings → Secrets and variables → Actions**. Add `GEMINI_API_KEY`, `AZURE_SPEECH_KEY`, and `AZURE_SPEECH_REGION`. For generated illustrations, also add `OPENAI_API_KEY`.
+2. Open **Actions → Produce Amharic video → Run workflow**. Enter a topic, optional brief and target duration. Choose Mekdes or Ameha for the Amharic voice.
+3. Select **full** for a rendered video or **plan** for the script and research alone. Turn on **illustrate** for generated scene illustrations. Scenes without illustrations or supplied media use Amharic title cards.
+4. Download **amharic-youtube-delivery** from the completed run. Upload the video, thumbnail and captions in YouTube Studio and copy the title, description and tags from the package.
+
+Example topic **How Bitcoin works**. Example brief **Follow a single transaction from one wallet to another and explain what miners verify for viewers with no technical background.**
+
+The default writing model is `gemini-3.1-flash-lite`. Set the repository variable `GEMINI_MODEL` to another Gemini model that supports Google Search grounding if your project needs a different model. Duration is an editorial target. The delivered runtime is measured after rendering and recorded in `quality.json`. Successful provider responses are cached so a rerun with the same inputs can reuse completed work while the cache is available.
+
+## Run locally
+
+Use Python 3.11 or later, FFmpeg with `libx264` and `drawtext`, FFprobe, fontconfig and Noto Sans Ethiopic. On Ubuntu, install `ffmpeg fonts-noto-core fontconfig`. Export the provider credentials as environment variables.
+
+```bash
+python -m amharic_video.cli --topic "How the Presbyterian tradition formed" \
+  --brief "Explain its origins and how church governance works" \
+  --minutes 6 --plan-only --output work/presbyterian-plan
+```
+
+Review or edit the Amharic script in `work/presbyterian-plan/episode.json`. Then render it with the Azure credentials and, for generated illustrations, the OpenAI key.
+
+```bash
+python -m amharic_video.cli --episode work/presbyterian-plan/episode.json \
+  --minutes 6 --illustrate --output work/presbyterian-delivery
+```
+
+A reviewed episode can also be authored manually. See [examples/spotlight.json](examples/spotlight.json) for the format. Use a new output directory for each delivery and keep the same cache to resume completed provider work.
+
+### Bring footage, artwork, or music
+
+Use `--media media.json` locally. Paths are relative to the manifest. Scene numbers start at 1. Supply media you have permission to use and include its attribution and license. The editor trims clips to fit scenes, holds the last frame of short clips, fits still images into frame, and mixes music underneath the narrator. With `--illustrate`, the image provider fills scenes that have no supplied asset.
+
+```json
+{
+  "scenes": {
+    "1": {
+      "path": "media/opening.mp4",
+      "credit": "Channel production",
+      "license": "Original footage"
+    }
+  },
+  "music": {
+    "path": "media/bed.wav",
+    "credit": "Channel production",
+    "license": "Original music"
+  }
+}
+```
+
+## Delivery package
+
+| File | Contents |
+| --- | --- |
+| `final.mp4` | 1280×720 H.264 video with AAC audio |
+| `thumbnail.jpg` | 1280×720 thumbnail with an Amharic headline |
+| `captions.am.srt` | Timed Amharic subtitles for upload as a separate track |
+| `narration.wav` | Unmixed narration master |
+| `youtube.json`, `description.txt` | Title, description, tags, eligible chapters and credits |
+| `episode.json`, `research.json` | Editable script and provider grounding records |
+| `sources.json`, `quality.json` | Source and media credits, timeline, runtime and delivery checks |
+
+Run `python -m unittest discover -s tests -v` to exercise the render and package stages with deterministic local fixtures.

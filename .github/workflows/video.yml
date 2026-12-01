@@ -1,0 +1,81 @@
+name: Produce Amharic video
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: Any subject or working title in English or Amharic
+        required: true
+        type: string
+      brief:
+        description: Optional angle, audience, or details
+        type: string
+      minutes:
+        description: Target narration length in minutes
+        type: number
+        default: 5
+      voice:
+        description: Amharic narrator
+        type: choice
+        options: [am-ET-MekdesNeural, am-ET-AmehaNeural]
+        default: am-ET-MekdesNeural
+      mode:
+        description: Full production or script for editorial review
+        type: choice
+        options: [full, plan]
+        default: full
+      illustrate:
+        description: Generate scene illustrations using OpenAI (requires an API key)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install render tools and Ethiopic font
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
+      - name: Restore successful provider results
+        uses: actions/cache/restore@v4
+        with:
+          path: work/cache
+          key: amharic-production-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            amharic-production-v1-
+      - name: Produce video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
+          TOPIC: ${{ inputs.topic }}
+          BRIEF: ${{ inputs.brief }}
+          MINUTES: ${{ inputs.minutes }}
+          VOICE: ${{ inputs.voice }}
+          MODE: ${{ inputs.mode }}
+          ILLUSTRATE: ${{ inputs.illustrate }}
+        run: |
+          args=(--topic="$TOPIC" --brief="$BRIEF" --minutes="$MINUTES" --voice="$VOICE")
+          if [[ "$MODE" == plan ]]; then args+=(--plan-only); fi
+          if [[ "$ILLUSTRATE" == true ]]; then args+=(--illustrate); fi
+          python -m amharic_video.cli "${args[@]}"
+      - name: Preserve successful provider results
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: work/cache
+          key: amharic-production-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amharic-youtube-delivery
+          path: work/output/
+          if-no-files-found: error

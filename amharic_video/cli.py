@@ -1,0 +1,89 @@
+"""Command line entry point for Amharic video production."""
+import argparse
+import json
+import os
+import sys
+import tempfile
+import wave
+from pathlib import Path
+
+from . import production, providers
+
+DELIVERABLES = (
+    "final.mp4", "thumbnail.jpg", "captions.am.srt", "narration.wav",
+    "episode.json", "research.json", "sources.json", "youtube.json", "description.txt", "quality.json",
+)
+VOICES = ("am-ET-MekdesNeural", "am-ET-AmehaNeural")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--topic", help="Any title or subject in English or Amharic")
+    parser.add_argument("--brief", default="", help="Angle, audience, or details to cover")
+    parser.add_argument("--minutes", type=float, default=5)
+    parser.add_argument("--episode", type=Path, help="Use an existing or reviewed script JSON")
+    parser.add_argument("--plan-only", action="store_true", help="Produce the script and research for review")
+    parser.add_argument("--voice", choices=VOICES, default=VOICES[0])
+    parser.add_argument("--illustrate", action="store_true", help="Generate illustrations for scenes without supplied visuals")
+    parser.add_argument("--media", type=Path, help="JSON manifest of your footage, stills, or music")
+    parser.add_argument("--output", type=Path, default=Path("work/output"))
+    parser.add_argument("--cache", type=Path, default=Path("work/cache"))
+    args = parser.parse_args()
+    if bool(args.episode) == bool(args.topic and args.topic.strip()):
+        parser.error("Provide exactly one of --topic or --episode")
+    if not 0.5 <= args.minutes <= 20:
+        parser.error("--minutes must be between 0.5 and 20")
+    try:
+        produce(args)
+    except (ValueError, RuntimeError, OSError, EOFError, wave.Error) as error:
+        print(f"Production failed: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def produce(args, fixture=None):
+    output = args.output.resolve()
+    if output.exists():
+        raise ValueError(f"Output already exists: {output}. Choose a new output directory.")
+    cache = args.cache.resolve()
+    if cache == output or output in cache.parents:
+        raise ValueError("Set the cache outside the output directory")
+    cache.mkdir(parents=True, exist_ok=True)
+    if args.episode:
+        episode = production.validate(json.loads(args.episode.read_text(encoding="utf-8")))
+        research_path = args.episode.with_name("research.json")
+        grounding = json.loads(research_path.read_text(encoding="utf-8")) if research_path.is_file() else {}
+    else:
+        model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
+        key = production.cache_key("writing-v1", args.topic, args.brief, args.minutes, model)
+        cached = cache / (key + ".json")
+        if cached.is_file():
+            plan = json.loads(cached.read_text(encoding="utf-8"))
+            episode, grounding = production.validate(plan["episode"]), plan["grounding"]
+        else:
+            print("Researching and writing the Amharic script", flush=True)
+            episode, grounding = providers.write_episode(args.topic, args.brief, args.minutes, model)
+            episode = production.validate(episode)
+            production.save_json(cached, {"episode": episode, "grounding": grounding})
+    music, visuals = production.load_media(args.media, len(episode["scenes"]))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".amharic-", dir=output.parent) as stage:
+        tmp = Path(stage)
+        delivery = tmp / "delivery"
+        delivery.mkdir()
+        production.save_json(tmp / "episode.json", episode)
+        production.save_json(tmp / "research.json", grounding)
+        if not args.plan_only:
+            print("Creating Amharic narration and timed subtitles", flush=True)
+            timeline = production.narrate(episode, args.voice, cache, tmp, fixture)
+            records = production.render(episode, timeline, music, visuals, args.illustrate, cache, tmp)
+            production.package(episode, records, music, tmp, args.minutes)
+        files = ("episode.json", "research.json") if args.plan_only else DELIVERABLES
+        for name in files:
+            (tmp / name).rename(delivery / name)
+        delivery.rename(output)
+    print(f"Delivery ready at {output}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
