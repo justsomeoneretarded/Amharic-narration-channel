@@ -63,7 +63,7 @@ def produce(args, fixture=None):
             plan = json.loads(cached.read_text(encoding="utf-8"))
             episode, evidence = production.validate(plan["episode"]), plan["evidence"]
         else:
-            print("Researching and writing the Amharic script", flush=True)
+            print("Gathering source excerpts", flush=True)
             episode, evidence = providers.write_episode(args.topic, args.brief, args.minutes, model)
             episode = production.validate(episode)
             production.save_json(cached, {"episode": episode, "evidence": evidence})

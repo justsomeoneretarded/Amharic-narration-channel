@@ -63,11 +63,15 @@ no text, charts with invented values, or deceptive depictions of real events or 
 Use conceptual illustrations for real people and events. Avoid repeating visuals.
 """
     sources = research.collect(topic)
+    print(f"Writing the Amharic script from {len(sources)} reference sources", flush=True)
     payload = {
         "contents": [{"parts": [{"text": prompt + "\nEditorial input and reference excerpts:\n" + json.dumps(
             {"topic": topic, "brief": brief, "target_minutes": minutes, "reference_excerpts": sources}, ensure_ascii=False
         )}]}],
-        "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 32768},
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "maxOutputTokens": min(32768, max(2048, int(minutes * 1600))),
+        },
     }
     result = json_post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
