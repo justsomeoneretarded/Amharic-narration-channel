@@ -2,7 +2,7 @@
 
 Produce YouTube videos in Amharic from an open-ended topic and an optional editorial brief. The same pipeline works for biographies, religious and cultural history, company stories, technology explainers, psychology, philosophy, and other narration topics. Enter the topic in English or Amharic.
 
-The workflow carries forward the production stages from [History of Countries](https://github.com/justsomeoneretarded/history-of-countries). Gemini researches the subject with Google Search and writes a scene-based Amharic script with a structure suited to the topic. Gemini TTS reads the original Amharic script. Each subtitle cue uses the duration of its actual narration audio. FFmpeg assembles the scenes, mixes optional music under the voice, and checks that the finished video decodes and that its duration matches the narration.
+The workflow carries forward the production stages from [History of Countries](https://github.com/justsomeoneretarded/history-of-countries). The pipeline fetches Wikipedia reference excerpts directly, then Gemini uses those excerpts to write a scene-based Amharic script with a structure suited to the topic. Gemini TTS reads the original Amharic script. Each subtitle cue uses the duration of its actual narration audio. FFmpeg assembles the scenes, mixes optional music under the voice, and checks that the finished video decodes and that its duration matches the narration.
 
 ## Run from GitHub Actions
 
@@ -13,7 +13,7 @@ The workflow carries forward the production stages from [History of Countries](h
 
 Example topic **How Bitcoin works**. Example brief **Follow a single transaction from one wallet to another and explain what miners verify for viewers with no technical background.**
 
-The default writing model is `gemini-3.1-flash-lite`. Set the repository variable `GEMINI_MODEL` to another Gemini model that supports Google Search grounding if your project needs a different model. Duration is an editorial target. The delivered runtime is measured after rendering and recorded in `quality.json`. Successful provider responses are cached so a rerun with the same inputs can reuse completed work while the cache is available.
+The default writing model is `gemini-3.1-flash-lite`. Set the repository variable `GEMINI_MODEL` to another Gemini text model if your project needs a different model. Duration is an editorial target. The delivered runtime is measured after rendering and recorded in `quality.json`. Successful provider responses are cached so a rerun with the same inputs can reuse completed work while the cache is available.
 
 To render a reviewed script already in the repo, leave **topic** blank and enter its filename in **episode**, for example `spotlight.json`. This starts from the script and skips live research.
 
@@ -70,7 +70,7 @@ To use footage from YouTube, supply individual links you have permission to reus
 | `captions.am.srt` | Timed Amharic subtitles for upload as a separate track |
 | `narration.wav` | Unmixed narration master |
 | `youtube.json`, `description.txt` | Title, description, tags, eligible chapters and credits |
-| `episode.json`, `research.json` | Editable script and provider grounding records |
+| `episode.json`, `research.json` | Editable script and source excerpts and research notes |
 | `sources.json`, `quality.json` | Source and media credits, timeline, runtime and delivery checks |
 
 Run `python -m unittest discover -s tests -v` to exercise the render and package stages with deterministic local fixtures.

@@ -54,19 +54,19 @@ def produce(args, fixture=None):
     if args.episode:
         episode = production.validate(json.loads(args.episode.read_text(encoding="utf-8")))
         research_path = args.episode.with_name("research.json")
-        grounding = json.loads(research_path.read_text(encoding="utf-8")) if research_path.is_file() else {}
+        evidence = json.loads(research_path.read_text(encoding="utf-8")) if research_path.is_file() else {}
     else:
         model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
-        key = production.cache_key("writing-v1", args.topic, args.brief, args.minutes, model)
+        key = production.cache_key("wikipedia-writing-v1", args.topic, args.brief, args.minutes, model)
         cached = cache / (key + ".json")
         if cached.is_file():
             plan = json.loads(cached.read_text(encoding="utf-8"))
-            episode, grounding = production.validate(plan["episode"]), plan["grounding"]
+            episode, evidence = production.validate(plan["episode"]), plan["evidence"]
         else:
             print("Researching and writing the Amharic script", flush=True)
-            episode, grounding = providers.write_episode(args.topic, args.brief, args.minutes, model)
+            episode, evidence = providers.write_episode(args.topic, args.brief, args.minutes, model)
             episode = production.validate(episode)
-            production.save_json(cached, {"episode": episode, "grounding": grounding})
+            production.save_json(cached, {"episode": episode, "evidence": evidence})
     music, visuals = production.load_media(args.media, len(episode["scenes"]))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".amharic-", dir=output.parent) as stage:
@@ -74,7 +74,7 @@ def produce(args, fixture=None):
         delivery = tmp / "delivery"
         delivery.mkdir()
         production.save_json(tmp / "episode.json", episode)
-        production.save_json(tmp / "research.json", grounding)
+        production.save_json(tmp / "research.json", evidence)
         if not args.plan_only:
             print("Creating Amharic narration and timed subtitles", flush=True)
             timeline = production.narrate(episode, args.voice, cache, tmp, fixture)
