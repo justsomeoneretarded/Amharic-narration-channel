@@ -1,11 +1,11 @@
-"""Find reusable Wikimedia Commons footage for narration scenes."""
+"""Find reusable footage for narration scenes."""
 import html
 import json
 import math
 import re
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from . import production
@@ -80,6 +80,57 @@ def describes_action(term, details):
     return any(needle in f" {words(details.get(field, ''))} " for field in ("title", "description"))
 
 
+def archive_candidates(term):
+    phrase = " ".join(re.findall(r"[a-zA-Z0-9]+", term))
+    params = {"q": f'mediatype:movies AND "{phrase}"', "rows": 8, "output": "json",
+              "fl[]": ["identifier", "title", "description", "creator", "licenseurl"]}
+    search = json.loads(fetch("https://archive.org/advancedsearch.php?" + urlencode(params, doseq=True), 750_000))
+    for row in search.get("response", {}).get("docs", []):
+        identifier = row.get("identifier", "")
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+", identifier):
+            continue
+        details = {field: plain(" ".join(row[field]) if isinstance(row.get(field), list)
+                                else str(row.get(field) or ""))
+                   for field in ("title", "description", "creator", "licenseurl")}
+        if not describes_action(term, details):
+            continue
+        license_url = details["licenseurl"]
+        rights = re.fullmatch(
+            r"https?://creativecommons\.org/(licenses/by|publicdomain/zero|publicdomain/mark)/(\d\.\d)/?",
+            license_url,
+        )
+        if not rights:
+            continue
+        names = {"licenses/by": "CC BY", "publicdomain/zero": "CC0", "publicdomain/mark": "Public domain mark"}
+        license_name = f"{names[rights[1]]} {rights[2]}"
+        record = json.loads(fetch(f"https://archive.org/metadata/{identifier}", 2_000_000))
+        for item in record.get("files", []):
+            name = item.get("name", "")
+            size = str(item.get("size", ""))
+            if name.lower().endswith((".mp4", ".webm")) and size.isdecimal() and 0 < int(size) <= MAX_BYTES:
+                yield True, {
+                    "url": f"https://archive.org/details/{identifier}",
+                    "credit": f"{details['title']} — {details['creator'] or 'Internet Archive'}",
+                    "license": license_name, "license_url": license_url,
+                    "type": "Internet Archive footage",
+                }, f"https://archive.org/download/{identifier}/{quote(name, safe='')}"
+                break
+
+
+def scene_candidates(term, scene_index):
+    for name, provider in (
+        ("Wikimedia Commons", lambda: (
+            row for row in candidates(f'"{term}" filetype:video')
+            if row[0] and describes_action(term, row[1])
+        )),
+        ("Internet Archive", lambda: archive_candidates(term)),
+    ):
+        try:
+            yield from provider()
+        except (URLError, OSError, ValueError):
+            print(f"Could not search {name} for scene {scene_index}", flush=True)
+
+
 def discover(episode, timeline, supplied, cache):
     assets = {}
     seen = {row.get("url") for row in supplied.values()}
@@ -94,14 +145,7 @@ def discover(episode, timeline, supplied, cache):
         terms = scene.get("media_search") or []
         for term in terms:
             if term not in searches:
-                try:
-                    searches[term] = [
-                        row for row in candidates(f'"{term}" filetype:video')
-                        if row[0] and describes_action(term, row[1])
-                    ]
-                except (URLError, OSError, ValueError):
-                    print(f"Could not search Wikimedia Commons for scene {index}", flush=True)
-                    searches[term] = []
+                searches[term] = list(scene_candidates(term, index))
             for _, credit, url in searches[term]:
                 if credit["url"] in seen:
                     continue

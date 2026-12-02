@@ -27,7 +27,7 @@ def main():
     parser.add_argument("--illustrate", action=argparse.BooleanOptionalAction, default=False,
                         help="Generate illustrations for scenes without supplied visuals")
     parser.add_argument("--source-visuals", action=argparse.BooleanOptionalAction, default=True,
-                        help="Source directly relevant Wikimedia Commons footage for uncovered scenes")
+                        help="Source directly relevant Wikimedia Commons and Internet Archive footage for uncovered scenes")
     parser.add_argument("--media", type=Path, help="JSON manifest of your footage, stills, or music")
     parser.add_argument("--youtube-url", action="append", default=[],
                         help="YouTube clip cleared for reuse; repeat to fill scenes in order")
