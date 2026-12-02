@@ -22,9 +22,9 @@ on:
         options: [Charon, Kore, Puck, Fenrir, Orus, Aoede]
         default: Charon
       mode:
-        description: Full production or script for editorial review
+        description: Full production, script review, or Gemini API diagnostics
         type: choice
-        options: [full, plan]
+        options: [full, plan, diagnose]
         default: full
       youtube_urls:
         description: Optional space-separated YouTube video links you have permission to reuse
@@ -47,11 +47,13 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install render tools and Ethiopic font
+        if: inputs.mode != 'diagnose'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
       - name: Install YouTube downloader
         if: inputs.youtube_urls != '' && inputs.mode == 'full'
         run: python -m pip install 'yt-dlp[default]'
       - name: Restore successful provider results
+        if: inputs.mode != 'diagnose'
         uses: actions/cache/restore@v4
         with:
           path: work/cache
@@ -59,6 +61,7 @@ jobs:
           restore-keys: |
             amharic-production-v1-
       - name: Produce video
+        if: inputs.mode != 'diagnose'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
@@ -90,12 +93,19 @@ jobs:
           for url in "${urls[@]}"; do args+=(--youtube-url="$url"); done
           python -m amharic_video.cli "${args[@]}"
       - name: Preserve successful provider results
-        if: always()
+        if: always() && inputs.mode != 'diagnose'
         uses: actions/cache/save@v4
         with:
           path: work/cache
           key: amharic-production-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check Gemini text and Search grounding
+        if: inputs.mode == 'diagnose'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
+        run: python -m amharic_video.diagnostics
       - uses: actions/upload-artifact@v4
+        if: inputs.mode != 'diagnose'
         with:
           name: amharic-youtube-delivery
           path: work/output/
