@@ -24,10 +24,10 @@ def main():
     parser.add_argument("--episode", type=Path, help="Use an existing or reviewed script JSON")
     parser.add_argument("--plan-only", action="store_true", help="Produce the script and research for review")
     parser.add_argument("--voice", choices=VOICES, default=VOICES[0])
-    parser.add_argument("--illustrate", action=argparse.BooleanOptionalAction, default=True,
+    parser.add_argument("--illustrate", action=argparse.BooleanOptionalAction, default=False,
                         help="Generate illustrations for scenes without supplied visuals")
     parser.add_argument("--source-visuals", action=argparse.BooleanOptionalAction, default=True,
-                        help="Source Wikimedia Commons footage or photos for uncovered scenes")
+                        help="Source directly relevant Wikimedia Commons footage for uncovered scenes")
     parser.add_argument("--media", type=Path, help="JSON manifest of your footage, stills, or music")
     parser.add_argument("--youtube-url", action="append", default=[],
                         help="YouTube clip cleared for reuse; repeat to fill scenes in order")
@@ -60,7 +60,7 @@ def produce(args, fixture=None):
         evidence = json.loads(research_path.read_text(encoding="utf-8")) if research_path.is_file() else {}
     else:
         model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
-        key = production.cache_key("wikipedia-writing-v3", args.topic, args.brief, args.minutes, model)
+        key = production.cache_key("wikipedia-writing-v4", args.topic, args.brief, args.minutes, model)
         cached = cache / (key + ".json")
         if cached.is_file():
             plan = json.loads(cached.read_text(encoding="utf-8"))
@@ -84,6 +84,10 @@ def produce(args, fixture=None):
             visuals.update(youtube.download(getattr(args, "youtube_url", []), tmp, visuals, len(timeline)))
             if getattr(args, "source_visuals", False):
                 visuals.update(commons_visuals.discover(episode, timeline, visuals, cache))
+                missing = [str(index) for index in range(1, len(timeline) + 1) if str(index) not in visuals]
+                if missing and not args.illustrate:
+                    raise ValueError("No matching source footage for scenes " + ", ".join(missing)
+                                     + ". Supply matching footage or explicitly enable illustrations.")
             records = production.render(episode, timeline, music, visuals, args.illustrate, cache, tmp)
             production.package(episode, records, music, tmp, args.minutes)
         files = ("episode.json", "research.json") if args.plan_only else DELIVERABLES

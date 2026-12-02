@@ -68,9 +68,9 @@ Return one JSON object (no commentary) with keys:
 title (Amharic, max 100 characters), description (Amharic, one paragraph, at most 600 characters), tags (array of short strings),
 thumbnail_text (Amharic, max 34 characters), scenes (array). Each scene contains heading
 (Amharic, max 44 characters), cues (array of Amharic subtitle phrases, no speaker labels),
-media_search (two short English Wikimedia Commons search phrases, specific to the actual
-person, object, location, or action in the scene; use a clearly illustrative subject for
-abstract topics), and visual (an English description of a distinct 16:9 illustration for this scene,
+media_search (two or three English phrases of at least three words describing exactly
+what a clip must show for this scene. Use alternative phrasings of the same specific action,
+event, or concept. Do not use standalone props, scenery, or generic activity as substitutes), and visual (an English description of a distinct 16:9 illustration for this scene,
 no text, charts with invented values, or deceptive depictions of real events or people).
 Use conceptual illustrations for real people and events. Avoid repeating visuals.
 """

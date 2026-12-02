@@ -1,4 +1,4 @@
-"""Find reusable Wikimedia Commons footage and stills for narration scenes."""
+"""Find reusable Wikimedia Commons footage for narration scenes."""
 import html
 import json
 import math
@@ -34,7 +34,7 @@ def candidates(term):
         "action": "query", "format": "json", "formatversion": 2,
         "generator": "search", "gsrsearch": term, "gsrnamespace": 6, "gsrlimit": 9,
         "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1280,
-        "iiextmetadatafilter": "LicenseShortName|LicenseUrl|Artist|ObjectName",
+        "iiextmetadatafilter": "LicenseShortName|LicenseUrl|Artist|ObjectName|ImageDescription",
     }
     result = json.loads(fetch(f"{COMMONS}?{urlencode(params)}", 750_000))
     pages = result.get("query", {}).get("pages", [])
@@ -61,9 +61,23 @@ def candidates(term):
             "url": info["descriptionurl"],
             "credit": f"{metadata.get('ObjectName') or page['title']} — {metadata.get('Artist') or 'Wikimedia Commons'}",
             "license": license_name,
+            "description": metadata.get("ImageDescription", ""),
+            "title": page["title"],
             "license_url": license_url,
             "type": "Wikimedia footage" if video else "Wikimedia photo",
         }, url
+
+
+def describes_action(term, details):
+    """Require the action phrase in the source's own title or description."""
+    def words(value):
+        return " ".join(re.findall(r"[a-z0-9]+", value.casefold()))
+
+    phrase = words(term)
+    if len(phrase.split()) < 3:
+        return False
+    needle = f" {phrase} "
+    return any(needle in f" {words(details.get(field, ''))} " for field in ("title", "description"))
 
 
 def discover(episode, timeline, supplied, cache):
@@ -81,9 +95,10 @@ def discover(episode, timeline, supplied, cache):
         for term in terms:
             if term not in searches:
                 try:
-                    moving = [row for row in candidates(term + " filetype:video") if row[0]]
-                    general = list(candidates(term))
-                    searches[term] = moving[:2] + general[:4]
+                    searches[term] = [
+                        row for row in candidates(f'"{term}" filetype:video')
+                        if row[0] and describes_action(term, row[1])
+                    ]
                 except (URLError, OSError, ValueError):
                     print(f"Could not search Wikimedia Commons for scene {index}", flush=True)
                     searches[term] = []
@@ -98,7 +113,7 @@ def discover(episode, timeline, supplied, cache):
                         continue
                 except (URLError, OSError, ValueError, RuntimeError):
                     continue
-                selected.append({**credit, "path": str(path)})
+                selected.append({**{key: value for key, value in credit.items() if key != "description"}, "path": str(path)})
                 seen.add(credit["url"])
                 print(f"Selected {credit['type']} for scene {index}", flush=True)
                 if len(selected) == desired:

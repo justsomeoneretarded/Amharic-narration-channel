@@ -41,3 +41,13 @@ class ProvidersTest(unittest.TestCase):
                          "https://www.youtube.com/watch?v=abcdefghijk")
         with self.assertRaises(ValueError):
             youtube.video_url("https://www.youtube.com.example.com/watch?v=abcdefghijk")
+
+    def test_visual_metadata_requires_the_action(self):
+        from amharic_video.visuals import describes_action
+
+        self.assertFalse(describes_action("spilled coffee on shirt", {
+            "title": "Traditional Ethiopian coffee", "description": "Coffee being poured into a cup",
+        }))
+        self.assertTrue(describes_action("spilled coffee on shirt", {
+            "title": "A short scene", "description": "The actor spilled coffee on shirt before the meeting.",
+        }))
