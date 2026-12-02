@@ -17,6 +17,10 @@ def secret(name):
     return value
 
 
+class DailyQuotaExceeded(RuntimeError):
+    """Gemini reports that the current daily model quota is exhausted."""
+
+
 def post(url, body, headers, timeout=120):
     for attempt in range(4):
         try:
@@ -24,8 +28,10 @@ def post(url, body, headers, timeout=120):
             with urlopen(request, timeout=timeout) as response:
                 return response.read()
         except HTTPError as error:
+            detail = error.read(1200).decode(errors="replace")
+            if error.code == 429 and "per day" in detail:
+                raise DailyQuotaExceeded(f"Gemini daily quota exhausted ({detail})") from error
             if error.code not in (429, 500, 502, 503, 504) or attempt == 3:
-                detail = error.read(1200).decode(errors="replace")
                 raise RuntimeError(f"{request.host} returned HTTP {error.code} ({detail})") from error
             retry_after = error.headers.get("Retry-After", "")
             delay = min(int(retry_after), 60) if retry_after.isdecimal() else 2 ** attempt
@@ -99,7 +105,7 @@ def synthesize(text, voice, model):
             "annotations": [{"type": "speech_metadata", "style": (
                 "Speak in natural Ethiopian Amharic as a documentary narrator. "
                 "Read only the supplied text, exactly as written, with clear pronunciation "
-                "and a calm, conversational pace."
+                "and a calm, conversational pace. Pause briefly between lines."
             )}],
         }]}],
         "response_format": {"type": "audio"},

@@ -22,7 +22,7 @@ class ProductionTest(unittest.TestCase):
                 stream.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
                 stream.writeframes(b"".join(
                     struct.pack("<h", int(3000 * math.sin(2 * math.pi * 240 * n / 24000)))
-                    for n in range(12000)
+                    for n in range(62400)
                 ))
             still = root / "still.jpg"
             ffmpeg("-filter_threads", "1", "-f", "lavfi", "-i", "color=blue:s=640x480",
@@ -40,7 +40,7 @@ class ProductionTest(unittest.TestCase):
             self.assertEqual({file.name for file in output.iterdir()}, set(DELIVERABLES))
             self.assertAlmostEqual(float(inspect(output / "final.mp4")["format"]["duration"]), 2.6, delta=0.12)
             captions = (output / "captions.am.srt").read_text(encoding="utf-8")
-            self.assertIn("00:00:01,950 --> 00:00:02,450", captions)
+            self.assertIn(" --> 00:00:02,600", captions)
             self.assertIn("ቡና", captions)
             metadata = json.loads((output / "youtube.json").read_text(encoding="utf-8"))
             self.assertEqual(metadata["language"], "am")

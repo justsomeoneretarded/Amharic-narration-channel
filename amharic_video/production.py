@@ -115,31 +115,68 @@ def timecode(sample, separator=","):
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}{separator}{fraction:03d}"
 
 
+def narration_batches(episode):
+    batch = []
+    words = 0
+    for index, scene in enumerate(episode["scenes"]):
+        for cue in scene["cues"]:
+            cue_words = len(cue.split())
+            if batch and words + cue_words > 300:
+                yield batch
+                batch, words = [], 0
+            batch.append((index, cue))
+            words += cue_words
+    if batch:
+        yield batch
+
+
+def record_batch(text, voice, model, cache, tmp, fixture):
+    if fixture:
+        return read_wave(fixture)
+    path = cache / (cache_key("gemini-speech-batch-v1", model, voice, text) + ".wav")
+    if path.exists():
+        return read_wave(path)
+    raw = tmp / "gemini.wav"
+    raw.write_bytes(providers.synthesize(text, voice, model))
+    normalized = tmp / "gemini-normalized.wav"
+    ffmpeg("-i", str(raw), "-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", str(normalized))
+    return write_bytes(path, normalized.read_bytes(), read_wave)
+
+
 def narrate(episode, voice, cache, tmp, fixture=None):
-    scenes, subtitles = [], []
+    subtitles, scenes = [], []
     position = 0
     model = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
+    batches = list(narration_batches(episode))
     with wave.open(str(tmp / "narration.wav"), "wb") as master:
         master.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
-        for scene in episode["scenes"]:
-            scene_start = position
-            for cue in scene["cues"]:
-                path = fixture or cache / (cache_key("gemini-speech-v1", model, voice, cue) + ".wav")
-                if path.exists():
-                    frames = read_wave(path)
+        for number, batch in enumerate(batches, 1):
+            print(f"Recording narration section {number}/{len(batches)} with {model}", flush=True)
+            text = "\n".join(cue for _, cue in batch)
+            try:
+                frames = record_batch(text, voice, model, cache, tmp, fixture)
+            except providers.DailyQuotaExceeded:
+                if model != "gemini-3.8-flash-tts":
+                    raise
+                model = "gemini-3.8-flash-lite-tts"
+                print(f"Using {model} for remaining sections after the daily TTS limit", flush=True)
+                frames = record_batch(text, voice, model, cache, tmp, fixture)
+            master.writeframes(frames)
+            samples = len(frames) // 2
+            weights = [len(cue) for _, cue in batch]
+            total_weight = sum(weights)
+            elapsed = 0
+            start = position
+            for (index, cue), weight in zip(batch, weights):
+                elapsed += weight
+                end = position + round(samples * elapsed / total_weight)
+                subtitles.append((start, end, cue))
+                if len(scenes) <= index:
+                    scenes.append((start, end))
                 else:
-                    raw = tmp / "gemini.wav"
-                    raw.write_bytes(providers.synthesize(cue, voice, model))
-                    normalized = tmp / "gemini-normalized.wav"
-                    ffmpeg("-i", str(raw), "-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", str(normalized))
-                    frames = write_bytes(path, normalized.read_bytes(), read_wave)
-                end = position + len(frames) // 2
-                subtitles.append((position, end, cue))
-                master.writeframes(frames)
-                pause = RATE * 15 // 100
-                master.writeframes(b"\0\0" * pause)
-                position = end + pause
-            scenes.append((scene_start, position))
+                    scenes[index] = (scenes[index][0], end)
+                start = end
+            position += samples
     srt = [
         f"{i}\n{timecode(start)} --> {timecode(end)}\n" + "\n".join(wrap(cue, 44))
         for i, (start, end, cue) in enumerate(subtitles, 1)
@@ -336,6 +373,7 @@ def package(episode, records, music, tmp, target_minutes):
     save_json(tmp / "quality.json", {
         "duration_seconds": seconds, "target_minutes": target_minutes,
         "within_20_percent_of_target": abs(seconds - target_minutes * 60) <= target_minutes * 12,
+        "caption_timing": "Estimated within measured narration sections",
         "has_audio_and_video": True, "decoded_successfully": True, "scene_count": len(records),
         "illustrated_or_supplied_scenes": sum(row["visual"].get("type") != "Amharic title card" for row in records),
     })
