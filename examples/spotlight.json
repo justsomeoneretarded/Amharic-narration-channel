@@ -2,7 +2,10 @@
   "title": "ሰዎች ለእኛ ምን ያህል ትኩረት ይሰጣሉ?",
   "description": "ሌሎች ሰዎች ስህተታችንን ምን ያህል እንደሚያስተውሉ ለምን አጋንነን እናስባለን?",
   "thumbnail_text": "ሁሉም እያዩኝ ነው?",
-  "tags": ["ሥነ ልቦና", "Spotlight effect"],
+  "tags": [
+    "ሥነ ልቦና",
+    "Spotlight effect"
+  ],
   "sources": [
     {
       "title": "Gilovich, Medvec and Savitsky, The spotlight effect in social judgment",
@@ -16,7 +19,11 @@
         "ልብስህ ላይ ቡና ፈሶ ወደ ክፍል ገባህ እንበል።",
         "ሁሉም ሰው ያንን እድፍ ያየው ሊመስልህ ይችላል።"
       ],
-      "visual": "An illustrated coffee stain on a sweater, with softly drawn classmates focused on their own activities."
+      "visual": "An illustrated coffee stain on a sweater, with softly drawn classmates focused on their own activities.",
+      "media_search": [
+        "coffee spilled on shirt",
+        "coffee spill on clothing"
+      ]
     },
     {
       "heading": "የሌሎችን ትኩረት ማጋነን",
@@ -24,7 +31,11 @@
         "ለእኛ ጎልቶ የሚታይ ነገር ለሌሎችም ጎልቶ የሚታይ ይመስለናል።",
         "ሰዎች ግን ብዙውን ጊዜ በራሳቸው ጉዳይ የተጠመዱ ናቸው።"
       ],
-      "visual": "A conceptual editorial scene of several people focused on different everyday tasks, with one figure imagining a spotlight."
+      "visual": "A conceptual editorial scene of several people focused on different everyday tasks, with one figure imagining a spotlight.",
+      "media_search": [
+        "commuters looking at smartphones",
+        "people using smartphones in public"
+      ]
     }
   ]
 }

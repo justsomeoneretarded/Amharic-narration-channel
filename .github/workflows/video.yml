@@ -32,7 +32,7 @@ on:
       illustrate:
         description: Generate scene illustrations using Gemini
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -88,7 +88,7 @@ jobs:
             args+=(--topic="$TOPIC" --brief="$BRIEF")
           fi
           if [[ "$MODE" == plan ]]; then args+=(--plan-only); fi
-          if [[ "$ILLUSTRATE" == true ]]; then args+=(--illustrate); fi
+          if [[ "$ILLUSTRATE" == false ]]; then args+=(--no-illustrate); fi
           read -r -a urls <<< "$YOUTUBE_URLS"
           for url in "${urls[@]}"; do args+=(--youtube-url="$url"); done
           python -m amharic_video.cli "${args[@]}"

@@ -7,11 +7,11 @@ import tempfile
 import wave
 from pathlib import Path
 
-from . import production, providers, youtube
+from . import production, providers, visuals as commons_visuals, youtube
 
 DELIVERABLES = (
     "final.mp4", "thumbnail.jpg", "captions.am.srt", "narration.wav",
-    "episode.json", "research.json", "sources.json", "youtube.json", "description.txt", "quality.json",
+    "episode.json", "research.json", "sources.json", "youtube.json", "description.txt", "quality.json", "contact-sheet.jpg",
 )
 VOICES = ("Charon", "Kore", "Puck", "Fenrir", "Orus", "Aoede")
 
@@ -24,7 +24,10 @@ def main():
     parser.add_argument("--episode", type=Path, help="Use an existing or reviewed script JSON")
     parser.add_argument("--plan-only", action="store_true", help="Produce the script and research for review")
     parser.add_argument("--voice", choices=VOICES, default=VOICES[0])
-    parser.add_argument("--illustrate", action="store_true", help="Generate illustrations for scenes without supplied visuals")
+    parser.add_argument("--illustrate", action=argparse.BooleanOptionalAction, default=True,
+                        help="Generate illustrations for scenes without supplied visuals")
+    parser.add_argument("--source-visuals", action=argparse.BooleanOptionalAction, default=True,
+                        help="Source Wikimedia Commons footage or photos for uncovered scenes")
     parser.add_argument("--media", type=Path, help="JSON manifest of your footage, stills, or music")
     parser.add_argument("--youtube-url", action="append", default=[],
                         help="YouTube clip cleared for reuse; repeat to fill scenes in order")
@@ -57,7 +60,7 @@ def produce(args, fixture=None):
         evidence = json.loads(research_path.read_text(encoding="utf-8")) if research_path.is_file() else {}
     else:
         model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
-        key = production.cache_key("wikipedia-writing-v1", args.topic, args.brief, args.minutes, model)
+        key = production.cache_key("wikipedia-writing-v3", args.topic, args.brief, args.minutes, model)
         cached = cache / (key + ".json")
         if cached.is_file():
             plan = json.loads(cached.read_text(encoding="utf-8"))
@@ -79,6 +82,8 @@ def produce(args, fixture=None):
             print("Creating Amharic narration and timed subtitles", flush=True)
             timeline = production.narrate(episode, args.voice, cache, tmp, fixture)
             visuals.update(youtube.download(getattr(args, "youtube_url", []), tmp, visuals, len(timeline)))
+            if getattr(args, "source_visuals", False):
+                visuals.update(commons_visuals.discover(episode, timeline, visuals, cache))
             records = production.render(episode, timeline, music, visuals, args.illustrate, cache, tmp)
             production.package(episode, records, music, tmp, args.minutes)
         files = ("episode.json", "research.json") if args.plan_only else DELIVERABLES

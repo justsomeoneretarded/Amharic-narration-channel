@@ -89,6 +89,12 @@ def validate(episode):
         scene["heading"] = amharic(scene.get("heading"), f"Scene {index} heading", 44)
         if not isinstance(scene.get("visual"), str) or not 1 <= len(scene["visual"].strip()) <= 1200:
             raise ValueError(f"Scene {index} needs a visual description")
+        terms = scene.get("media_search", [])
+        if not isinstance(terms, list) or len(terms) > 3 or any(
+            not isinstance(term, str) or not 1 <= len(term.strip()) <= 100 for term in terms
+        ):
+            raise ValueError(f"Scene {index} media_search must have up to three short phrases")
+        scene["media_search"] = [term.strip() for term in terms]
         cues = scene.get("cues")
         if not isinstance(cues, list) or not 1 <= len(cues) <= 50:
             raise ValueError(f"Scene {index} needs 1–50 cues")
@@ -133,7 +139,7 @@ def narration_batches(episode):
 def record_batch(text, voice, model, cache, tmp, fixture):
     if fixture:
         return read_wave(fixture)
-    path = cache / (cache_key("gemini-speech-batch-v1", model, voice, text) + ".wav")
+    path = cache / (cache_key("gemini-speech-batch-v2", model, voice, text) + ".wav")
     if path.exists():
         return read_wave(path)
     raw = tmp / "gemini.wav"
@@ -222,7 +228,7 @@ def visual_input(asset, image, seconds):
     if image:
         return ["-i", str(image)], (
             "scale=1700:956:force_original_aspect_ratio=increase,crop=1600:900,"
-            f"zoompan=z='min(1.0+0.0004*on,1.12)':x='iw/2-iw/zoom/2':"
+            f"zoompan=z='min(1.015+0.00055*on,1.13)':x='iw/2-iw/zoom/2':"
             f"y='ih/2-ih/zoom/2':d={math.ceil(seconds * FPS)}:s=1280x720:fps={FPS},setsar=1"
         )
     return ["-f", "lavfi", "-i", f"color=c=0x111827:s=1280x720:r={FPS}"], (
@@ -238,6 +244,17 @@ def draw_text(x, y, size):
     )
 
 
+def cut_plan(episode, scenes, visuals):
+    for i, (scene, (start, end)) in enumerate(zip(episode["scenes"], scenes), 1):
+        value = visuals.get(str(i))
+        assets = value if isinstance(value, list) else [value]
+        length = end - start
+        for j, asset in enumerate(assets):
+            yield i, scene, start + round(length * j / len(assets)), (
+                start + round(length * (j + 1) / len(assets))
+            ), asset
+
+
 def render(episode, scenes, music, visuals, generate, cache, tmp):
     font = run("fc-match", "-f", "%{file}", "Noto Sans Ethiopic:style=Bold").strip()
     if "Ethiopic" not in Path(font).name:
@@ -245,14 +262,16 @@ def render(episode, scenes, music, visuals, generate, cache, tmp):
     shutil.copyfile(font, tmp / "font.ttf")
     records = []
     first_image = None
+    first_supplied = None
     image_model = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image-preview")
     previous_frame = 0
-    for i, (scene, (start, end)) in enumerate(zip(episode["scenes"], scenes), 1):
-        print(f"Rendering scene {i}/{len(scenes)}", flush=True)
-        asset = visuals.get(str(i))
+    for shot, (i, scene, start, end, asset) in enumerate(cut_plan(episode, scenes, visuals), 1):
+        print(f"Rendering shot {shot} for scene {i}/{len(scenes)}", flush=True)
+        if asset:
+            first_supplied = first_supplied or asset["path"]
         image = None
         if generate and asset is None:
-            image = cache / (cache_key("gemini-illustration-v1", image_model, scene["visual"]) + ".img")
+            image = cache / (cache_key("gemini-illustration-v2", image_model, scene["visual"]) + ".img")
             if not image.exists():
                 content = providers.illustrate(scene["visual"], image_model)
                 if not content.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
@@ -267,7 +286,7 @@ def render(episode, scenes, music, visuals, generate, cache, tmp):
             video_filter += "," + draw_text(105, 258, 56)
         ffmpeg("-filter_threads", "1", *inputs, "-vf", video_filter, "-frames:v", str(frames), "-an",
                "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
-               f"scene-{i:03}.mp4", cwd=tmp)
+               f"shot-{shot:03}.mp4", cwd=tmp)
         records.append({
             "scene": i, "heading": scene["heading"], "start_seconds": round(start / RATE, 3),
             "end_seconds": round(end / RATE, 3),
@@ -275,10 +294,12 @@ def render(episode, scenes, music, visuals, generate, cache, tmp):
                        {"type": "AI illustration" if image else "Amharic title card"}),
         })
     (tmp / "scenes.txt").write_text(
-        "".join(f"file scene-{i:03}.mp4\n" for i in range(1, len(scenes) + 1)), encoding="utf-8"
+        "".join(f"file shot-{i:03}.mp4\n" for i in range(1, len(records) + 1)), encoding="utf-8"
     )
     inputs = ["-f", "concat", "-safe", "1", "-i", "scenes.txt", "-i", "narration.wav"]
-    normalize = "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=8"
+    normalize = ("highpass=f=80,equalizer=f=260:t=q:w=1:g=-2,"
+                 "acompressor=threshold=0.125:ratio=2:attack=12:release=150,"
+                 "loudnorm=I=-16:TP=-1.5:LRA=8")
     if music:
         inputs += ["-stream_loop", "-1", "-i", music["path"], "-filter_complex",
                    f"[1:a]{normalize},aresample=48000,asplit[voice][key];"
@@ -292,10 +313,10 @@ def render(episode, scenes, music, visuals, generate, cache, tmp):
            "-movflags", "+faststart", "-shortest", "final.mp4", cwd=tmp)
 
     (tmp / "overlay.txt").write_text("\n".join(wrap(episode["thumbnail_text"], 17)), encoding="utf-8")
-    if first_image:
+    if first_supplied:
+        thumbnail_input = ["-i", first_supplied]
+    elif first_image:
         thumbnail_input = ["-i", str(first_image)]
-    elif visuals:
-        thumbnail_input = ["-i", next(iter(visuals.values()))["path"]]
     else:
         thumbnail_input = ["-f", "lavfi", "-i", "color=c=0x1C3148:s=1280x720"]
     filters = (
@@ -316,7 +337,19 @@ def package(episode, records, music, tmp, target_minutes):
     video, audio = streams["video"], streams["audio"]
     if (video["codec_name"], video["width"], video["height"], audio["codec_name"]) != ("h264", 1280, 720, "aac"):
         raise RuntimeError("Output video format does not match the delivery settings")
-    ffmpeg("-xerror", "-i", str(tmp / "final.mp4"), "-f", "null", "-")
+    measured = subprocess.run(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-xerror", "-i", str(tmp / "final.mp4"),
+         "-vf", "blackdetect=d=1:pix_th=0.1",
+         "-af", "loudnorm=I=-16:TP=-1.5:LRA=8:print_format=json", "-f", "null", "-"],
+        capture_output=True, text=True, timeout=600, check=False,
+    )
+    loudness = re.findall(r'\{\s*"input_i".*?\}', measured.stderr, re.S)
+    if measured.returncode or not loudness:
+        raise RuntimeError("Could not decode video and measure the final audio")
+    audio_stats = json.loads(loudness[-1])
+    if not math.isfinite(float(audio_stats["input_i"])):
+        raise RuntimeError("Final audio has no measurable narration")
+    black = [float(value) for value in re.findall(r"black_duration:([\d.]+)", measured.stderr)]
     seconds = float(movie["format"]["duration"])
     expected = records[-1]["end_seconds"]
     if abs(seconds - expected) > 0.25 or abs(float(audio["duration"]) - expected) > 0.25:
@@ -329,6 +362,8 @@ def package(episode, records, music, tmp, target_minutes):
                                     "music": {k: v for k, v in music.items() if k != "path"} if music else None})
     chapters = []
     for row in records:
+        if chapters and row["scene"] == chapters[-1]["scene"]:
+            continue
         start = int(row["start_seconds"])
         if start <= seconds - 10 and (not chapters or start >= int(chapters[-1]["start_seconds"]) + 10):
             chapters.append(row)
@@ -341,6 +376,7 @@ def package(episode, records, music, tmp, target_minutes):
     credits = [row["visual"] for row in records if "credit" in row["visual"]] + ([music] if music else [])
     credit_lines = list(dict.fromkeys(
         f"{row['credit']} ({row['license']})" + (f" {row['url']}" if row.get("url") else "")
+        + (f" {row['license_url']}" if row.get("license_url") else "")
         for row in credits
     ))
     if any(row["visual"].get("type") == "AI illustration" for row in records):
@@ -370,10 +406,17 @@ def package(episode, records, music, tmp, target_minutes):
         "contains_ai_illustrations": any(row["visual"].get("type") == "AI illustration" for row in records),
     })
     (tmp / "description.txt").write_text(description + "\n", encoding="utf-8")
+    ffmpeg("-filter_threads", "1", "-i", str(tmp / "final.mp4"),
+           "-vf", f"fps={6 / seconds:.8f},scale=320:180,tile=3x2:padding=4:margin=4",
+           "-frames:v", "1", "-update", "1", str(tmp / "contact-sheet.jpg"))
     save_json(tmp / "quality.json", {
         "duration_seconds": seconds, "target_minutes": target_minutes,
         "within_20_percent_of_target": abs(seconds - target_minutes * 60) <= target_minutes * 12,
         "caption_timing": "Estimated within measured narration sections",
-        "has_audio_and_video": True, "decoded_successfully": True, "scene_count": len(records),
-        "illustrated_or_supplied_scenes": sum(row["visual"].get("type") != "Amharic title card" for row in records),
+        "has_audio_and_video": True, "decoded_successfully": True, "scene_count": len(episode["scenes"]),
+        "shot_count": len(records),
+        "black_intervals_seconds": black,
+        "final_audio_lufs": float(audio_stats["input_i"]),
+        "final_audio_true_peak_dbfs": float(audio_stats["input_tp"]),
+        "visual_types": [row["visual"].get("type", "Supplied media") for row in records],
     })

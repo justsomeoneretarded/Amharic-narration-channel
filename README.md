@@ -8,7 +8,7 @@ The workflow carries forward the production stages from [History of Countries](h
 
 1. In this repo, open **Settings → Secrets and variables → Actions**. Add `GEMINI_API_KEY` for research, scriptwriting, narration, and optional Gemini illustrations. If your supplied YouTube footage requires a session, save a Netscape-format YouTube cookie export as the optional `YOUTUBE_COOKIES` secret.
 2. Open **Actions → Produce Amharic video → Run workflow**. Enter a topic, optional brief and target duration. Choose a Gemini voice, such as Charon or Kore.
-3. Select **full** for a rendered video or **plan** for the script and research alone. Turn on **illustrate** for generated scene illustrations. Scenes without illustrations or supplied media use Amharic title cards.
+3. Select **full** for a rendered video or **plan** for the script and research alone. Full production first uses supplied visuals, then looks for reusable Wikimedia Commons footage and photos based on the scene. If nothing is available, Gemini can illustrate the scene. For deliberately text-only drafts, disable sourcing and illustrations locally with `--no-source-visuals --no-illustrate`. Review the selected visuals and media credits before uploading.
 4. Download **amharic-youtube-delivery** from the completed run. Upload the video, thumbnail and captions in YouTube Studio and copy the title, description and tags from the package.
 
 Example topic **How Bitcoin works**. Example brief **Follow a single transaction from one wallet to another and explain what miners verify for viewers with no technical background.**
@@ -71,6 +71,6 @@ To use footage from YouTube, supply individual links you have permission to reus
 | `narration.wav` | Unmixed narration master |
 | `youtube.json`, `description.txt` | Title, description, tags, eligible chapters and credits |
 | `episode.json`, `research.json` | Editable script and source excerpts and research notes |
-| `sources.json`, `quality.json` | Source and media credits, timeline, runtime and delivery checks |
+| `sources.json`, `quality.json`, `contact-sheet.jpg` | Shot credits, reported loudness and black frames, and a six-frame review sheet |
 
 Run `python -m unittest discover -s tests -v` to exercise the render and package stages with deterministic local fixtures.
