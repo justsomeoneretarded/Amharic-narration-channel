@@ -118,6 +118,7 @@ def discover(episode, directory, occupied):
             print(f"YouTube scene {index}: {len(results)} unique results before checks", flush=True)
             ranked = sorted(results, key=lambda identifier: relevance(results[identifier], specific, context), reverse=True)
             candidates = []
+            metadata_failures = 0
             for identifier in ranked[:12]:
                 url = "https://www.youtube.com/watch?v=" + identifier
                 if url in used:
@@ -125,10 +126,13 @@ def discover(episode, directory, occupied):
                 try:
                     row = metadata([url], cookies)
                 except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                    metadata_failures += 1
                     continue
                 score = relevance(row, specific, context)
                 if score:
                     candidates.append((score, identifier, url, row))
+            print(f"YouTube scene {index}: {len(candidates)} relevant candidates, "
+                  f"{metadata_failures} metadata failures", flush=True)
             for _, identifier, url, row in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
                 output = directory / f"youtube-auto-{index}-{identifier}.mp4"
                 try:
@@ -144,7 +148,10 @@ def discover(episode, directory, occupied):
                     "license": row.get("license") or "License not reported",
                 }
                 used.add(url)
+                print(f"Selected YouTube footage for scene {index}: {identifier}", flush=True)
                 break
+            if candidates and index not in assets:
+                print(f"YouTube scene {index}: no relevant candidate could be downloaded and decoded", flush=True)
     finally:
         cookie_file.unlink(missing_ok=True)
     return assets
