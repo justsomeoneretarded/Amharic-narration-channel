@@ -50,7 +50,7 @@ jobs:
         if: inputs.mode != 'diagnose'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
       - name: Install YouTube downloader
-        if: inputs.youtube_urls != '' && inputs.mode == 'full'
+        if: inputs.mode == 'full'
         run: python -m pip install 'yt-dlp[default]'
       - name: Restore successful provider results
         if: inputs.mode != 'diagnose'

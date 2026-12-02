@@ -8,7 +8,7 @@ The workflow carries forward the production stages from [History of Countries](h
 
 1. In this repo, open **Settings → Secrets and variables → Actions**. Add `GEMINI_API_KEY` for research, scriptwriting, narration, and optional Gemini illustrations. If your supplied YouTube footage requires a session, save a Netscape-format YouTube cookie export as the optional `YOUTUBE_COOKIES` secret.
 2. Open **Actions → Produce Amharic video → Run workflow**. Enter a topic, optional brief and target duration. Choose a Gemini voice, such as Charon or Kore.
-3. Select **full** for a rendered video or **plan** for the script and research alone. Full production first uses supplied visuals, then looks for reusable Wikimedia Commons and Internet Archive clips whose own metadata describes the specific scene action. If no match is found, the full run stops unless you explicitly enable scene illustrations. For deliberately text-only drafts, disable sourcing and illustrations locally with `--no-source-visuals --no-illustrate`. Review the selected visuals and media credits before uploading.
+3. Select **full** for a rendered video or **plan** for the script and research alone. Full production first uses supplied visuals, then looks for reusable Wikimedia Commons and Internet Archive clips whose own metadata describes the specific scene action. For scenes still missing footage, the pipeline searches YouTube and accepts automatically found clips with an explicit Creative Commons Attribution license and matching scene metadata. If no match is found, the full run stops unless you explicitly enable scene illustrations. For deliberately text-only drafts, disable sourcing and illustrations locally with `--no-source-visuals --no-illustrate`. Review the selected visuals and media credits before uploading.
 4. Download **amharic-youtube-delivery** from the completed run. Upload the video, thumbnail and captions in YouTube Studio and copy the title, description and tags from the package.
 
 Example topic **How Bitcoin works**. Example brief **Follow a single transaction from one wallet to another and explain what miners verify for viewers with no technical background.**
@@ -59,7 +59,7 @@ Use `--media media.json` locally. Paths are relative to the manifest. Scene numb
 }
 ```
 
-To use footage from YouTube, supply individual links you have permission to reuse in the workflow’s **youtube_urls** input, separated by spaces. Locally, install `yt-dlp[default]` and repeat `--youtube-url` for each link. Clips fill scenes in order where no local visual was supplied. Cookies are used only for these downloads and are kept out of the cache and delivery.
+To use footage from YouTube, supply individual links you have permission to reuse in the workflow’s **youtube_urls** input, separated by spaces. Locally, install `yt-dlp[default]` and Node.js for automatic YouTube search. To supply clips yourself, repeat `--youtube-url` for each link. Clips fill scenes in order where no local visual was supplied. Cookies can authenticate YouTube search and downloads and are kept out of the cache and delivery.
 
 ## Delivery package
 

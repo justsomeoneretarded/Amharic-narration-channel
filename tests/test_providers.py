@@ -51,3 +51,10 @@ class ProvidersTest(unittest.TestCase):
         self.assertTrue(describes_action("spilled coffee on shirt", {
             "title": "A short scene", "description": "The actor spilled coffee on shirt before the meeting.",
         }))
+
+    def test_auto_youtube_rejects_generic_and_unlicensed_clips(self):
+        term = "spilled coffee on shirt"
+        matching = {"title": "I spilled coffee on shirt at work", "license": "Creative Commons Attribution license (reuse allowed)"}
+        self.assertTrue(youtube.reusable_candidate(matching, term))
+        self.assertFalse(youtube.reusable_candidate({**matching, "license": "Standard YouTube License"}, term))
+        self.assertFalse(youtube.reusable_candidate({**matching, "title": "Traditional coffee pouring"}, term))

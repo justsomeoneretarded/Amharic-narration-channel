@@ -84,6 +84,7 @@ def produce(args, fixture=None):
             visuals.update(youtube.download(getattr(args, "youtube_url", []), tmp, visuals, len(timeline)))
             if getattr(args, "source_visuals", False):
                 visuals.update(commons_visuals.discover(episode, timeline, visuals, cache))
+                visuals.update(youtube.discover(episode, tmp, visuals))
                 missing = [str(index) for index in range(1, len(timeline) + 1) if str(index) not in visuals]
                 if missing and not args.illustrate:
                     raise ValueError("No matching source footage for scenes " + ", ".join(missing)
