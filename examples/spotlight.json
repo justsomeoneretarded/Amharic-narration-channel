@@ -24,6 +24,10 @@
         "spills coffee on shirt",
         "spilled coffee on shirt",
         "embarrassed after spilling coffee"
+      ],
+      "media_context": [
+        "embarrassed after spilling a drink in public",
+        "awkward moment embarrassed in front of people"
       ]
     },
     {
@@ -37,6 +41,10 @@
         "spotlight effect experiment",
         "people overestimate being noticed",
         "embarrassed person goes unnoticed"
+      ],
+      "media_context": [
+        "spotlight effect psychology demonstration",
+        "social anxiety people judging you"
       ]
     }
   ]

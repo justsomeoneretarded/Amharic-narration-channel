@@ -70,7 +70,8 @@ thumbnail_text (Amharic, max 34 characters), scenes (array). Each scene contains
 (Amharic, max 44 characters), cues (array of Amharic subtitle phrases, no speaker labels),
 media_search (two or three English phrases of at least three words describing exactly
 what a clip must show for this scene. Use alternative phrasings of the same specific action,
-event, or concept. Do not use standalone props, scenery, or generic activity as substitutes), and visual (an English description of a distinct 16:9 illustration for this scene,
+event, or concept), media_context (two different broader English search phrases for closely
+related situations that communicate the same idea; avoid isolated props and generic scenery), and visual (an English description of a distinct 16:9 illustration for this scene,
 no text, charts with invented values, or deceptive depictions of real events or people).
 Use conceptual illustrations for real people and events. Avoid repeating visuals.
 """

@@ -43,8 +43,6 @@ def candidates(term):
         metadata = {key: plain(row.get("value", "")) for key, row in info.get("extmetadata", {}).items()}
         license_name = metadata.get("LicenseShortName", "")
         license_url = metadata.get("LicenseUrl", "")
-        if not re.fullmatch(r"CC BY \d\.\d|CC0(?: \d\.\d)?|Public domain|PDM", license_name, re.I):
-            continue
         mime = info.get("mime", "")
         video = mime in {"video/webm", "video/mp4", "video/ogg"}
         if not video and mime not in {"image/jpeg", "image/png", "image/webp"}:
@@ -60,7 +58,7 @@ def candidates(term):
         yield video, {
             "url": info["descriptionurl"],
             "credit": f"{metadata.get('ObjectName') or page['title']} — {metadata.get('Artist') or 'Wikimedia Commons'}",
-            "license": license_name,
+            "license": license_name or "License not reported",
             "description": metadata.get("ImageDescription", ""),
             "title": page["title"],
             "license_url": license_url,
@@ -77,7 +75,22 @@ def describes_action(term, details):
     if len(phrase.split()) < 3:
         return False
     needle = f" {phrase} "
-    return any(needle in f" {words(details.get(field, ''))} " for field in ("title", "description"))
+    return any(needle in f" {words(details.get(field) or '')} " for field in ("title", "description"))
+
+
+def context_overlap(term, details):
+    ignored = {"the", "and", "with", "for", "about", "into", "while", "from", "video", "footage"}
+    def keywords(value):
+        return {word for word in re.findall(r"[a-z0-9]{3,}", (value or "").casefold())
+                if word not in ignored}
+    query = keywords(term)
+    if len(query) < 2:
+        return False
+    for field in ("title", "description"):
+        matches = query & keywords(details.get(field))
+        if len(matches) >= max(2, math.ceil(len(query) * 0.6)):
+            return True
+    return False
 
 
 def archive_candidates(term):
@@ -99,10 +112,8 @@ def archive_candidates(term):
             r"https?://creativecommons\.org/(licenses/by|publicdomain/zero|publicdomain/mark)/(\d\.\d)/?",
             license_url,
         )
-        if not rights:
-            continue
         names = {"licenses/by": "CC BY", "publicdomain/zero": "CC0", "publicdomain/mark": "Public domain mark"}
-        license_name = f"{names[rights[1]]} {rights[2]}"
+        license_name = f"{names[rights[1]]} {rights[2]}" if rights else license_url
         record = json.loads(fetch(f"https://archive.org/metadata/{identifier}", 2_000_000))
         for item in record.get("files", []):
             name = item.get("name", "")
@@ -111,7 +122,7 @@ def archive_candidates(term):
                 yield True, {
                     "url": f"https://archive.org/details/{identifier}",
                     "credit": f"{details['title']} — {details['creator'] or 'Internet Archive'}",
-                    "license": license_name, "license_url": license_url,
+                    "license": license_name or "License not reported", "license_url": license_url,
                     "type": "Internet Archive footage",
                 }, f"https://archive.org/download/{identifier}/{quote(name, safe='')}"
                 break

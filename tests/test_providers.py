@@ -52,9 +52,11 @@ class ProvidersTest(unittest.TestCase):
             "title": "A short scene", "description": "The actor spilled coffee on shirt before the meeting.",
         }))
 
-    def test_auto_youtube_rejects_generic_and_unlicensed_clips(self):
-        term = "spilled coffee on shirt"
-        matching = {"title": "I spilled coffee on shirt at work", "license": "Creative Commons Attribution license (reuse allowed)"}
-        self.assertTrue(youtube.reusable_candidate(matching, term))
-        self.assertFalse(youtube.reusable_candidate({**matching, "license": "Standard YouTube License"}, term))
-        self.assertFalse(youtube.reusable_candidate({**matching, "title": "Traditional coffee pouring"}, term))
+    def test_auto_youtube_ranks_specific_over_context_without_license_filter(self):
+        specific = ["spilled coffee on shirt"]
+        context = ["embarrassed awkward moment"]
+        matching = {"title": "I spilled coffee on shirt at work", "license": "Standard YouTube License"}
+        self.assertEqual(youtube.relevance(matching, specific, context), 2)
+        self.assertEqual(youtube.relevance({"title": "An embarrassed reaction to an awkward moment"},
+                                           specific, context), 1)
+        self.assertEqual(youtube.relevance({"title": "Traditional coffee pouring"}, specific, context), 0)

@@ -60,7 +60,7 @@ def produce(args, fixture=None):
         evidence = json.loads(research_path.read_text(encoding="utf-8")) if research_path.is_file() else {}
     else:
         model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
-        key = production.cache_key("wikipedia-writing-v4", args.topic, args.brief, args.minutes, model)
+        key = production.cache_key("wikipedia-writing-v5", args.topic, args.brief, args.minutes, model)
         cached = cache / (key + ".json")
         if cached.is_file():
             plan = json.loads(cached.read_text(encoding="utf-8"))

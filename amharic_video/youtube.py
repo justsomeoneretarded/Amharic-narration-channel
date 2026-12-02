@@ -8,7 +8,7 @@ import subprocess
 from urllib.parse import parse_qs, urlsplit
 
 from . import production
-from .visuals import describes_action
+from .visuals import context_overlap, describes_action
 
 
 def video_url(value):
@@ -76,13 +76,14 @@ def metadata(args, cookies):
     return json.loads(result.stdout)
 
 
-def reusable_candidate(row, term):
+def relevance(row, specific, context):
     if row.get("is_live") or row.get("live_status") in {"is_live", "is_upcoming"}:
-        return False
-    license_name = str(row.get("license") or "").casefold()
-    return ("creative commons attribution" in license_name or license_name.startswith("cc by ")) and (
-        describes_action(term, {"title": row.get("title") or "", "description": row.get("description") or ""})
-    )
+        return 0
+    if any(describes_action(term, row) for term in specific):
+        return 2
+    if any(context_overlap(term, row) for term in (*specific, *context)):
+        return 1
+    return 0
 
 
 def discover(episode, directory, occupied):
@@ -100,37 +101,50 @@ def discover(episode, directory, occupied):
     try:
         for index, scene in pending:
             print(f"Searching YouTube for scene {index}", flush=True)
-            for term in scene["media_search"][:2]:
+            specific = scene["media_search"]
+            context = scene.get("media_context", [])
+            results = {}
+            for term in dict.fromkeys([*specific, *context]):
                 try:
-                    hits = metadata(["--flat-playlist", f'ytsearch3:"{term}"'], cookies).get("entries", [])
+                    hits = metadata(["--flat-playlist", f"ytsearch15:{term}"], cookies).get("entries") or []
                 except (RuntimeError, ValueError, subprocess.TimeoutExpired):
-                    print(f"YouTube search unavailable for scene {index}", flush=True)
-                    break
+                    print(f"YouTube scene {index}, {term!r}: search unavailable", flush=True)
+                    continue
+                print(f"YouTube scene {index}, {term!r}: {len(hits)} raw results", flush=True)
                 for hit in hits:
                     identifier = (hit or {}).get("id", "")
-                    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", identifier):
+                    if re.fullmatch(r"[A-Za-z0-9_-]{11}", identifier):
+                        results.setdefault(identifier, hit)
+            print(f"YouTube scene {index}: {len(results)} unique results before checks", flush=True)
+            ranked = sorted(results, key=lambda identifier: relevance(results[identifier], specific, context), reverse=True)
+            candidates = []
+            for identifier in ranked[:12]:
+                url = "https://www.youtube.com/watch?v=" + identifier
+                if url in used:
+                    continue
+                try:
+                    row = metadata([url], cookies)
+                except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                    continue
+                score = relevance(row, specific, context)
+                if score:
+                    candidates.append((score, identifier, url, row))
+            for _, identifier, url, row in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
+                output = directory / f"youtube-auto-{index}-{identifier}.mp4"
+                try:
+                    if not fetch_video(url, output, cookies):
                         continue
-                    url = "https://www.youtube.com/watch?v=" + identifier
-                    if url in used:
+                    if not any(s["codec_type"] == "video" for s in production.inspect(output)["streams"]):
                         continue
-                    output = directory / f"youtube-auto-{index}-{identifier}.mp4"
-                    try:
-                        row = metadata([url], cookies)
-                        if not reusable_candidate(row, term) or not fetch_video(url, output, cookies):
-                            continue
-                        if not any(s["codec_type"] == "video" for s in production.inspect(output)["streams"]):
-                            continue
-                    except (RuntimeError, ValueError, subprocess.TimeoutExpired):
-                        continue
-                    assets[index] = {
-                        "path": str(output), "url": url, "type": "YouTube footage",
-                        "credit": f"{row['title']} — {row.get('uploader') or 'YouTube'}",
-                        "license": row["license"],
-                    }
-                    used.add(url)
-                    break
-                if index in assets:
-                    break
+                except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                    continue
+                assets[index] = {
+                    "path": str(output), "url": url, "type": "YouTube footage",
+                    "credit": f"{row.get('title') or identifier} — {row.get('uploader') or 'YouTube'}",
+                    "license": row.get("license") or "License not reported",
+                }
+                used.add(url)
+                break
     finally:
         cookie_file.unlink(missing_ok=True)
     return assets

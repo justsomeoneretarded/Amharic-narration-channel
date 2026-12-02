@@ -89,12 +89,13 @@ def validate(episode):
         scene["heading"] = amharic(scene.get("heading"), f"Scene {index} heading", 44)
         if not isinstance(scene.get("visual"), str) or not 1 <= len(scene["visual"].strip()) <= 1200:
             raise ValueError(f"Scene {index} needs a visual description")
-        terms = scene.get("media_search", [])
-        if not isinstance(terms, list) or len(terms) > 3 or any(
-            not isinstance(term, str) or not 1 <= len(term.strip()) <= 100 for term in terms
-        ):
-            raise ValueError(f"Scene {index} media_search must have up to three short phrases")
-        scene["media_search"] = [term.strip() for term in terms]
+        for field in ("media_search", "media_context"):
+            terms = scene.get(field, [])
+            if not isinstance(terms, list) or len(terms) > 3 or any(
+                not isinstance(term, str) or not 1 <= len(term.strip()) <= 100 for term in terms
+            ):
+                raise ValueError(f"Scene {index} {field} must have up to three short phrases")
+            scene[field] = [term.strip() for term in terms]
         cues = scene.get("cues")
         if not isinstance(cues, list) or not 1 <= len(cues) <= 50:
             raise ValueError(f"Scene {index} needs 1–50 cues")
