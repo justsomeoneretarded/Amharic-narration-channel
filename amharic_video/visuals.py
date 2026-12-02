@@ -80,9 +80,9 @@ def discover(episode, timeline, supplied, cache):
         for term in terms:
             if term not in searches:
                 try:
-                    rows = list(candidates(term))
-                    # Keep editorial search ranking, using footage first among the strongest results.
-                    searches[term] = sorted(rows[:4], key=lambda row: not row[0])
+                    moving = [row for row in candidates(term + " filetype:video") if row[0]]
+                    general = list(candidates(term))
+                    searches[term] = moving[:2] + general[:4]
                 except (URLError, OSError, ValueError):
                     print(f"Could not search Wikimedia Commons for scene {index}", flush=True)
                     searches[term] = []
