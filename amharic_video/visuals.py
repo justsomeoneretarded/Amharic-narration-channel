@@ -1,6 +1,7 @@
 """Find reusable Wikimedia Commons footage and stills for narration scenes."""
 import html
 import json
+import math
 import re
 from pathlib import Path
 from urllib.error import URLError
@@ -74,7 +75,7 @@ def discover(episode, timeline, supplied, cache):
         if number in supplied:
             continue
         start, end = timeline[index - 1]
-        desired = min(3, max(1, round((end - start) / (production.RATE * 6))))
+        desired = min(3, max(1, math.ceil((end - start) / (production.RATE * 6))))
         selected = []
         terms = scene.get("media_search") or []
         for term in terms:
