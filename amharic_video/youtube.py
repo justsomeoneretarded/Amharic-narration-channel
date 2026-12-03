@@ -5,6 +5,8 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import production
@@ -77,14 +79,24 @@ def fetch_video(url, output, cookies):
 
 
 def fetch_on_route(url, output, cookies, route=()):
-    result = command([
-        *route,
-        "--max-filesize", "150M",
-        "-f", "bv[ext=mp4][height<=720]/b[ext=mp4][height<=720]",
-        "-o", str(output), url,
-    ], cookies, 150)
-    if result.returncode == 0 and output.is_file():
-        return
+    # Match the original repo's native downloader: accept any supported source
+    # container, then remux locally for the Amharic editor.
+    with tempfile.TemporaryDirectory(prefix="youtube-", dir=output.parent) as staged:
+        source = Path(staged) / "source.%(ext)s"
+        result = command([
+            *route, "--max-filesize", "150M",
+            "-f", "bv[height<=720]/b[height<=720]",
+            "-o", str(source), url,
+        ], cookies, 150)
+        if result.returncode == 0:
+            candidates = [p for p in Path(staged).glob("source.*")
+                          if p.suffix in {".mp4", ".webm", ".mkv", ".mov"} and
+                          0 < p.stat().st_size <= 150_000_000]
+            if candidates:
+                production.ffmpeg("-i", str(candidates[0]), "-map", "0:v:0", "-an",
+                                  "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                                  "-movflags", "+faststart", str(output))
+                return
     detail = result.stderr.decode(errors="replace").casefold()
     for markers, reason in (
         (("not a bot", "not a robot"), "YouTube requested bot verification"),

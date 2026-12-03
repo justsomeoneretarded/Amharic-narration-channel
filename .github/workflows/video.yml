@@ -26,6 +26,9 @@ on:
         type: choice
         options: [full, plan, diagnose, diagnose-youtube]
         default: full
+      media:
+        description: Optional repository-relative JSON manifest for supplied media
+        type: string
       youtube_urls:
         description: Optional space-separated YouTube video links you have permission to reuse
         type: string
@@ -47,7 +50,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install render tools and Ethiopic font
-        if: inputs.mode == 'full' || inputs.mode == 'plan'
+        if: inputs.mode == 'full' || inputs.mode == 'plan' || inputs.mode == 'diagnose-youtube'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
       - name: Install YouTube downloader
         if: inputs.mode == 'full' || inputs.mode == 'diagnose-youtube'
@@ -80,6 +83,7 @@ jobs:
           GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts' }}
           GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image-preview' }}
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          MEDIA_MANIFEST: ${{ inputs.media }}
           YOUTUBE_URLS: ${{ inputs.youtube_urls }}
           EPISODE: ${{ inputs.episode }}
           TOPIC: ${{ inputs.topic }}
@@ -101,6 +105,14 @@ jobs:
           fi
           if [[ "$MODE" == plan ]]; then args+=(--plan-only); fi
           if [[ "$ILLUSTRATE" == true ]]; then args+=(--illustrate); fi
+          if [[ -n "$MEDIA_MANIFEST" ]]; then
+            manifest=$(realpath -e -- "$MEDIA_MANIFEST")
+            if [[ "$manifest" != "$GITHUB_WORKSPACE/"*.json || ! -f "$manifest" ]]; then
+              echo "Supply a JSON media manifest in the repository checkout."
+              exit 1
+            fi
+            args+=(--media="$manifest")
+          fi
           read -r -a urls <<< "$YOUTUBE_URLS"
           for url in "${urls[@]}"; do args+=(--youtube-url="$url"); done
           python -m amharic_video.cli "${args[@]}"
@@ -131,13 +143,20 @@ jobs:
               except ValueError:
                   raise SystemExit("The cookie secret failed Netscape-format validation") from None
               print("YouTube cookie file parsed:", bool(cookies), flush=True)
-              try:
-                  fetch_video("https://www.youtube.com/watch?v=51IjYR66NUs", root / "probe.mp4", cookies)
-              except RuntimeError as error:
-                  raise SystemExit(f"YouTube probe: {error}") from None
-              except subprocess.TimeoutExpired:
-                  raise SystemExit("YouTube probe: download timed out") from None
-              print("YouTube probe: download succeeded")
+              passed = 0
+              for label, video in (("Spotlight candidate", "51IjYR66NUs"),
+                                   ("History of Countries control", "PJnJsHP2bzY")):
+                  try:
+                      fetch_video(f"https://www.youtube.com/watch?v={video}", root / f"{video}.mp4", cookies)
+                  except RuntimeError as error:
+                      print(f"YouTube probe {label}: {error}", flush=True)
+                  except subprocess.TimeoutExpired:
+                      print(f"YouTube probe {label}: download timed out", flush=True)
+                  else:
+                      passed += 1
+                      print(f"YouTube probe {label}: download succeeded", flush=True)
+              if passed != 2:
+                  raise SystemExit("One or more YouTube probes failed")
           PYTHON
       - name: Check Gemini text and Search grounding
         if: inputs.mode == 'diagnose'

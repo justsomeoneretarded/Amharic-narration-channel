@@ -40,7 +40,7 @@ A reviewed episode can also be authored manually. See [examples/spotlight.json](
 
 ### Bring footage, artwork, or music
 
-Use `--media media.json` locally. Paths are relative to the manifest. Scene numbers start at 1. Supply media you have permission to use and include its attribution and license. The editor trims clips to fit scenes, holds the last frame of short clips, fits still images into frame, and mixes music underneath the narrator. With `--illustrate`, the image provider fills scenes that have no supplied asset.
+Use `--media media.json` locally, or enter a checked-in manifest path in the workflow’s **media** input. Paths are relative to the manifest. Scene numbers start at 1. Supply media you have permission to use and include its attribution and license. The editor trims clips to fit scenes, holds the last frame of short clips, fits still images into frame, and mixes music underneath the narrator. With `--illustrate`, the image provider fills scenes that have no supplied asset.
 
 ```json
 {
