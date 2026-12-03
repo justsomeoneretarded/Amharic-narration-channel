@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import warnings
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -58,7 +59,19 @@ def normalize_cookie_export(contents):
         return "\n".join(lines)
     if "\n" not in value and r"\n" in value:
         value = value.replace(r"\r\n", "\n").replace(r"\n", "\n").replace(r"\t", "\t")
-    return value
+    markdown = value.startswith(r"\# Netscape HTTP Cookie File")
+    lines = []
+    for line in value.splitlines():
+        if markdown:
+            line = line.removesuffix("\\").replace(r"\#", "#").replace(r"\_", "_")
+        if line.strip() and (not line.startswith("#") or line.startswith("#HttpOnly_")) and "\t" not in line:
+            columns = line.split(maxsplit=6)
+            if len(columns) == 7:
+                line = "\t".join(columns)
+            elif len(columns) == 6:
+                line = "\t".join([*columns, ""])
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def prepare_cookies(path, contents):
@@ -70,7 +83,9 @@ def prepare_cookies(path, contents):
     try:
         path.write_text(normalize_cookie_export(contents) + "\n", encoding="utf-8")
         jar = MozillaCookieJar(str(path))
-        jar.load(ignore_discard=True, ignore_expires=True)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message=r"http\.cookiejar bug!")
+            jar.load(ignore_discard=True, ignore_expires=True)
         for cookie in list(jar):
             domain = cookie.domain.lstrip(".").lower()
             if domain != "youtube.com" and not domain.endswith(".youtube.com"):

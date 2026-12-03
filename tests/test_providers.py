@@ -99,3 +99,14 @@ class ProvidersTest(unittest.TestCase):
             with self.subTest(value=value), TemporaryDirectory() as directory:
                 path = Path(directory) / "cookies.txt"
                 self.assertEqual(youtube.prepare_cookies(path, value), ["--cookies", str(path)])
+
+    def test_cookie_rows_copied_with_spaces_or_markdown_are_accepted(self):
+        dummy = ".youtube.com TRUE / TRUE 0 TEST dummy"
+        for value in ("# Netscape HTTP Cookie File\n" + dummy,
+                      "\\# Netscape HTTP Cookie File\\\n" + dummy + "\\"):
+            with TemporaryDirectory() as directory:
+                path = Path(directory) / "cookies.txt"
+                self.assertEqual(youtube.prepare_cookies(path, value), ["--cookies", str(path)])
+                jar = MozillaCookieJar(str(path))
+                jar.load(ignore_discard=True, ignore_expires=True)
+                self.assertEqual([(cookie.name, cookie.value) for cookie in jar], [("TEST", "dummy")])
