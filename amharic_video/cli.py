@@ -7,7 +7,7 @@ import tempfile
 import wave
 from pathlib import Path
 
-from . import production, providers, visuals as commons_visuals, youtube
+from . import footage_story, production, providers, visuals as commons_visuals, youtube
 
 DELIVERABLES = (
     "final.mp4", "thumbnail.jpg", "captions.am.srt", "narration.wav",
@@ -54,12 +54,15 @@ def produce(args, fixture=None):
     if cache == output or output in cache.parents:
         raise ValueError("Set the cache outside the output directory")
     cache.mkdir(parents=True, exist_ok=True)
-    if args.episode:
+    footage_first = not args.episode and not args.plan_only and args.source_visuals and not args.illustrate
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
+    if footage_first:
+        episode = None
+    elif args.episode:
         episode = production.validate(json.loads(args.episode.read_text(encoding="utf-8")))
         research_path = args.episode.with_name("research.json")
         evidence = json.loads(research_path.read_text(encoding="utf-8")) if research_path.is_file() else {}
     else:
-        model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
         key = production.cache_key("wikipedia-writing-v5", args.topic, args.brief, args.minutes, model)
         cached = cache / (key + ".json")
         if cached.is_file():
@@ -70,19 +73,23 @@ def produce(args, fixture=None):
             episode, evidence = providers.write_episode(args.topic, args.brief, args.minutes, model)
             episode = production.validate(episode)
             production.save_json(cached, {"episode": episode, "evidence": evidence})
-    music, visuals = production.load_media(args.media, len(episode["scenes"]))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".amharic-", dir=output.parent) as stage:
         tmp = Path(stage)
         delivery = tmp / "delivery"
         delivery.mkdir()
+        if footage_first:
+            episode, evidence, music, visuals = footage_story.produce_story(args, cache, tmp, model)
+        else:
+            music, visuals = production.load_media(args.media, len(episode["scenes"]))
         production.save_json(tmp / "episode.json", episode)
         production.save_json(tmp / "research.json", evidence)
         if not args.plan_only:
             print("Creating Amharic narration and timed subtitles", flush=True)
             timeline = production.narrate(episode, args.voice, cache, tmp, fixture)
-            visuals.update(youtube.download(getattr(args, "youtube_url", []), tmp, visuals, len(timeline)))
-            if getattr(args, "source_visuals", False):
+            if not footage_first:
+                visuals.update(youtube.download(getattr(args, "youtube_url", []), tmp, visuals, len(timeline)))
+            if not footage_first and getattr(args, "source_visuals", False):
                 visuals.update(commons_visuals.discover(episode, timeline, visuals, cache))
                 visuals.update(youtube.discover(episode, tmp, visuals))
                 missing = [str(index) for index in range(1, len(timeline) + 1) if str(index) not in visuals]

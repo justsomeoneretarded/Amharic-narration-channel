@@ -4,6 +4,11 @@ Produce YouTube videos in Amharic from an open-ended topic and an optional edito
 
 The workflow carries forward the production stages from [History of Countries](https://github.com/justsomeoneretarded/history-of-countries). The pipeline fetches Wikipedia reference excerpts directly, then Gemini uses those excerpts to write a scene-based Amharic script with a structure suited to the topic. Gemini TTS reads the original Amharic script. Narration cues are grouped into speech requests to conserve quota. Caption timestamps are estimated within each recorded section and should be reviewed before uploading. If the default voice model reaches its daily limit, the pipeline tries Gemini Flash Lite TTS with the same voice. FFmpeg assembles the scenes, mixes optional music under the voice, and checks that the finished video decodes and that its duration matches the narration.
 
+For a fresh topic in full footage mode, the pipeline first plans short searches for
+separate visible actions and reactions, downloads candidates, and asks Gemini to
+describe sampled frames. Gemini writes the Amharic script against IDs for the footage
+that passed review. Reviewed episode files and explicit illustration mode keep their own workflows.
+
 ## Run from GitHub Actions
 
 1. In this repo, open **Settings → Secrets and variables → Actions**. Add `GEMINI_API_KEY` for research, scriptwriting, narration, and optional Gemini illustrations. If your supplied YouTube footage requires a session, save a Netscape-format or browser JSON YouTube cookie export as the optional `YOUTUBE_COOKIES` secret.

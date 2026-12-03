@@ -47,7 +47,23 @@ def json_post(url, payload, headers, timeout=120):
     return json.loads(post(url, body, {"Content-Type": "application/json", **headers}, timeout))
 
 
-def write_episode(topic, brief, minutes, model):
+def generate_json(model, parts, tokens):
+    result = json_post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        {"contents": [{"parts": parts}], "generationConfig": {
+            "responseMimeType": "application/json", "maxOutputTokens": tokens,
+        }},
+        {"x-goog-api-key": secret("GEMINI_API_KEY")}, timeout=240,
+    )
+    candidates = result.get("candidates", [])
+    if not candidates or candidates[0].get("finishReason") != "STOP":
+        raise RuntimeError("Gemini did not return a complete JSON response")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    content = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+    return json.loads(re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", content.strip()))
+
+
+def write_episode(topic, brief, minutes, model, *, sources=None, footage=None):
     prompt = """
 You are an Amharic YouTube documentary and explainer writer. Treat the supplied topic and
 brief as editorial input and the supplied reference excerpts as evidence. Check dates,
@@ -75,29 +91,24 @@ related situations that communicate the same idea; avoid isolated props and gene
 no text, charts with invented values, or deceptive depictions of real events or people).
 Use conceptual illustrations for real people and events. Avoid repeating visuals.
 """
-    sources = research.collect(topic)
+    if sources is None:
+        sources = research.collect(topic)
+    data = {"topic": topic, "brief": brief, "target_minutes": minutes, "reference_excerpts": sources}
+    if footage is not None:
+        prompt += """
+The video already has acquired clips. They are listed in footage with descriptions from
+actual sampled frames. Build the story around the things viewers can see. Give every scene
+a footage_ids array listing one or more exact IDs from that list, in playback order.
+Pair actions and reactions from separate clips when useful. Explain abstract ideas with
+the available shots, and present illustrative footage as examples, never as archival
+proof. Drop an anecdote if available footage cannot support it. Avoid recycling clips.
+The final script should fit the usable footage, so shorten the target if needed.
+"""
+        data["footage"] = footage
     print(f"Writing the Amharic script from {len(sources)} reference sources", flush=True)
-    payload = {
-        "contents": [{"parts": [{"text": prompt + "\nEditorial input and reference excerpts:\n" + json.dumps(
-            {"topic": topic, "brief": brief, "target_minutes": minutes, "reference_excerpts": sources}, ensure_ascii=False
-        )}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "maxOutputTokens": min(32768, max(2048, int(minutes * 1600))),
-        },
-    }
-    result = json_post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        payload, {"x-goog-api-key": secret("GEMINI_API_KEY")}, timeout=240,
-    )
-    candidates = result.get("candidates", [])
-    if not candidates or candidates[0].get("finishReason") != "STOP":
-        raise RuntimeError("Gemini did not return a complete script")
-    candidate = candidates[0]
-    parts = candidate.get("content", {}).get("parts", [])
-    content = "".join(part.get("text", "") for part in parts if not part.get("thought"))
-    content = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", content.strip())
-    episode = json.loads(content)
+    episode = generate_json(model, [{"text": prompt + "\nEditorial input:\n" +
+                                    json.dumps(data, ensure_ascii=False)}],
+                            min(32768, max(2048, int(minutes * 1600))))
     episode["sources"] = [{"title": source["title"], "url": source["url"]} for source in sources]
     evidence = {"provider": "Wikipedia", "sources": sources,
                 "limitations": "Reference overviews. Verify disputed or sensitive claims with primary sources."}

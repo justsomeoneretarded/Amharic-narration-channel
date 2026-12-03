@@ -110,3 +110,15 @@ class ProvidersTest(unittest.TestCase):
                 jar = MozillaCookieJar(str(path))
                 jar.load(ignore_discard=True, ignore_expires=True)
                 self.assertEqual([(cookie.name, cookie.value) for cookie in jar], [("TEST", "dummy")])
+
+    def test_footage_plan_keeps_separate_short_queries(self):
+        from unittest.mock import patch
+        from amharic_video.footage_story import search_plan
+
+        with patch("amharic_video.providers.generate_json", return_value={"groups": [
+            {"media_search": ["spilling coffee", "embarrassed after spilling coffee on shirt"]},
+            {"media_context": ["awkward moment", "embarrassed"]},
+        ]}):
+            plan = search_plan("Spotlight effect", "", [], 0.5, "test-model")
+        self.assertEqual(plan["scenes"][0]["media_search"], ["spilling coffee"])
+        self.assertEqual(plan["scenes"][1]["media_context"], ["awkward moment", "embarrassed"])

@@ -209,7 +209,7 @@ def relevance(row, specific, context):
 
 def discover(episode, directory, occupied):
     pending = [(str(index), scene) for index, scene in enumerate(episode["scenes"], 1)
-               if str(index) not in occupied and scene.get("media_search")]
+               if str(index) not in occupied and (scene.get("media_search") or scene.get("media_context"))]
     if not pending:
         return {}
     if not shutil.which("yt-dlp"):
@@ -222,7 +222,7 @@ def discover(episode, directory, occupied):
     try:
         for index, scene in pending:
             print(f"Searching YouTube for scene {index}", flush=True)
-            specific = scene["media_search"]
+            specific = scene.get("media_search", [])
             context = scene.get("media_context", [])
             results = {}
             for term in dict.fromkeys([*specific, *context]):

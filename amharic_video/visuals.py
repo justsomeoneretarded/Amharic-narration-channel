@@ -72,7 +72,7 @@ def describes_action(term, details):
         return " ".join(re.findall(r"[a-z0-9]+", value.casefold()))
 
     phrase = words(term)
-    if len(phrase.split()) < 3:
+    if len(phrase.split()) < 2:
         return False
     needle = f" {phrase} "
     return any(needle in f" {words(details.get(field) or '')} " for field in ("title", "description"))
@@ -84,8 +84,10 @@ def context_overlap(term, details):
         return {word for word in re.findall(r"[a-z0-9]{3,}", (value or "").casefold())
                 if word not in ignored}
     query = keywords(term)
-    if len(query) < 2:
+    if not query:
         return False
+    if len(query) == 1:
+        return query <= keywords(details.get("title"))
     for field in ("title", "description"):
         matches = query & keywords(details.get(field))
         if len(matches) >= max(2, math.ceil(len(query) * 0.6)):
