@@ -59,7 +59,7 @@ Use `--media media.json` locally. Paths are relative to the manifest. Scene numb
 }
 ```
 
-To use footage from YouTube, supply individual links you have permission to reuse in the workflow’s **youtube_urls** input, separated by spaces. Locally, install `yt-dlp[default]` and Node.js for automatic YouTube search. To supply clips yourself, repeat `--youtube-url` for each link. Clips fill scenes in order where no local visual was supplied. GitHub Actions prepares the same Cloudflare WARP fallback used by History of Countries. A challenged direct download retries through WARP when that route is ready. Cookies can authenticate YouTube search and downloads and are kept out of the cache and delivery.
+To use footage from YouTube, supply individual links you have permission to reuse in the workflow’s **youtube_urls** input, separated by spaces. Locally, install `yt-dlp[default]` and Node.js for automatic YouTube search. To supply clips yourself, repeat `--youtube-url` for each link. Clips fill scenes in order where no local visual was supplied. GitHub Actions starts a local YouTube proof-of-origin provider and prepares the same Cloudflare WARP fallback used by History of Countries. A challenged direct download retries through WARP when that route is ready. Cookies can authenticate YouTube search and downloads and are kept out of the cache and delivery.
 
 ## Delivery package
 
