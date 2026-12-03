@@ -24,7 +24,7 @@ on:
       mode:
         description: Full production, script review, or Gemini API diagnostics
         type: choice
-        options: [full, plan, diagnose]
+        options: [full, plan, diagnose, diagnose-youtube]
         default: full
       youtube_urls:
         description: Optional space-separated YouTube video links you have permission to reuse
@@ -47,13 +47,13 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install render tools and Ethiopic font
-        if: inputs.mode != 'diagnose'
+        if: inputs.mode == 'full' || inputs.mode == 'plan'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
       - name: Install YouTube downloader
-        if: inputs.mode == 'full'
+        if: inputs.mode == 'full' || inputs.mode == 'diagnose-youtube'
         run: python -m pip install 'yt-dlp[default]'
       - name: Restore successful provider results
-        if: inputs.mode != 'diagnose'
+        if: inputs.mode == 'full' || inputs.mode == 'plan'
         uses: actions/cache/restore@v4
         with:
           path: work/cache
@@ -61,7 +61,7 @@ jobs:
           restore-keys: |
             amharic-production-v1-
       - name: Produce video
-        if: inputs.mode != 'diagnose'
+        if: inputs.mode == 'full' || inputs.mode == 'plan'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
@@ -93,11 +93,40 @@ jobs:
           for url in "${urls[@]}"; do args+=(--youtube-url="$url"); done
           python -m amharic_video.cli "${args[@]}"
       - name: Preserve successful provider results
-        if: always() && inputs.mode != 'diagnose'
+        if: always() && (inputs.mode == 'full' || inputs.mode == 'plan')
         uses: actions/cache/save@v4
         with:
           path: work/cache
           key: amharic-production-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check YouTube cookie and download access
+        if: inputs.mode == 'diagnose-youtube'
+        env:
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+        run: |
+          python - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import subprocess
+          from tempfile import TemporaryDirectory
+          from amharic_video.youtube import fetch_video, prepare_cookies
+
+          value = os.environ.get("YOUTUBE_COOKIES", "")
+          print("YOUTUBE_COOKIES available to this job:", bool(value.strip()), flush=True)
+          with TemporaryDirectory() as directory:
+              root = Path(directory)
+              try:
+                  cookies = prepare_cookies(root / "cookies.txt", value)
+              except ValueError:
+                  raise SystemExit("The cookie secret failed Netscape-format validation") from None
+              print("YouTube cookie file parsed:", bool(cookies), flush=True)
+              try:
+                  fetch_video("https://www.youtube.com/watch?v=51IjYR66NUs", root / "probe.mp4", cookies)
+              except RuntimeError as error:
+                  raise SystemExit(f"YouTube probe: {error}") from None
+              except subprocess.TimeoutExpired:
+                  raise SystemExit("YouTube probe: download timed out") from None
+              print("YouTube probe: download succeeded")
+          PYTHON
       - name: Check Gemini text and Search grounding
         if: inputs.mode == 'diagnose'
         env:
@@ -105,7 +134,7 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
         run: python -m amharic_video.diagnostics
       - uses: actions/upload-artifact@v4
-        if: inputs.mode != 'diagnose'
+        if: inputs.mode == 'full' || inputs.mode == 'plan'
         with:
           name: amharic-youtube-delivery
           path: work/output/
