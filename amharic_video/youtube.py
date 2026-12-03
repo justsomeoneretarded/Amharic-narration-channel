@@ -60,8 +60,25 @@ def command(args, cookies, timeout):
     ], timeout=timeout, capture_output=True, env=environment, check=False)
 
 
+class YouTubeAccessError(RuntimeError):
+    """The download endpoint requested verification or refused access."""
+
+
 def fetch_video(url, output, cookies):
+    try:
+        fetch_on_route(url, output, cookies)
+    except YouTubeAccessError:
+        proxy = os.getenv("YTDLP_FALLBACK_PROXY", "")
+        if not proxy:
+            raise
+        print("Direct YouTube access was challenged. Trying the WARP route.", flush=True)
+        fetch_on_route(url, output, cookies, ["--proxy", proxy])
+        print("YouTube download succeeded over WARP.", flush=True)
+
+
+def fetch_on_route(url, output, cookies, route=()):
     result = command([
+        *route,
         "--max-filesize", "150M",
         "-f", "bv[ext=mp4][height<=720]/b[ext=mp4][height<=720]",
         "-o", str(output), url,
@@ -73,6 +90,10 @@ def fetch_video(url, output, cookies):
         (("not a bot", "not a robot"), "YouTube requested bot verification"),
         (("sign in", "cookies are no longer valid", "login required"), "YouTube requested sign-in"),
         (("403", "forbidden"), "the video server refused access (HTTP 403)"),
+    ):
+        if any(marker in detail for marker in markers):
+            raise YouTubeAccessError(reason)
+    for markers, reason in (
         (("requested format is not available", "no video formats"), "no compatible video format"),
         (("larger than max-filesize", "exceeds", "max-filesize"), "the video exceeded the download limit"),
     ):

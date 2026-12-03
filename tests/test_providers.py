@@ -76,3 +76,14 @@ class ProvidersTest(unittest.TestCase):
         metadata.assert_called_once_with(["--flat-playlist", f"ytsearch15:{term}"], [])
         download.assert_called_once()
         self.assertEqual(assets["1"]["url"], "https://www.youtube.com/watch?v=abcdefghijk")
+
+    def test_youtube_access_challenge_retries_registered_warp_route(self):
+        from unittest.mock import patch
+
+        proxy = "socks5h://127.0.0.1:40000"
+        with patch.dict("os.environ", {"YTDLP_FALLBACK_PROXY": proxy}), \
+                patch("amharic_video.youtube.fetch_on_route",
+                      side_effect=[youtube.YouTubeAccessError("challenge"), None]) as fetch:
+            youtube.fetch_video("https://www.youtube.com/watch?v=abcdefghijk", Path("probe.mp4"), [])
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_args.args[-1], ["--proxy", proxy])
