@@ -8,7 +8,7 @@ import subprocess
 from urllib.parse import parse_qs, urlsplit
 
 from . import production
-from .visuals import context_overlap, describes_action
+from .visuals import MAX_BYTES, context_overlap, describes_action, fetch
 
 
 def video_url(value):
@@ -78,7 +78,36 @@ def fetch_video(url, output, cookies):
     ):
         if any(marker in detail for marker in markers):
             raise RuntimeError(reason)
-    raise RuntimeError("yt-dlp could not download the video")
+    errors = [line for line in result.stderr.decode(errors="replace").splitlines()
+              if line.startswith("ERROR:")]
+    safe = re.sub(r"https?://[^\s]+", "[URL]", errors[-1]) if errors else ""
+    safe = re.sub(r"[^ -~]", " ", safe)[:220]
+    raise RuntimeError(f"yt-dlp could not download the video{': ' + safe if safe else ''}")
+
+
+def archive_copy(identifier, directory):
+    """Try the public Archive item that mirrors this exact YouTube ID."""
+    from urllib.parse import quote
+    from urllib.error import URLError
+
+    item = "youtube-" + identifier
+    try:
+        record = json.loads(fetch(f"https://archive.org/metadata/{item}", 2_000_000))
+        for entry in record.get("files", []):
+            name = entry.get("name", "")
+            size = str(entry.get("size", ""))
+            if not name.lower().endswith((".mp4", ".webm")) or not size.isdecimal():
+                continue
+            if not 0 < int(size) <= MAX_BYTES or entry.get("private") in ("true", True):
+                continue
+            target = directory / f"archive-{identifier}{'.mp4' if name.lower().endswith('.mp4') else '.webm'}"
+            source = f"https://archive.org/download/{item}/{quote(name, safe='')}"
+            production.write_bytes(target, fetch(source, MAX_BYTES), production.inspect)
+            return target, f"https://archive.org/details/{item}"
+    except (URLError, RuntimeError, ValueError, OSError):
+        pass
+    return None
+
 
 
 def metadata(args, cookies):
@@ -140,20 +169,25 @@ def discover(episode, directory, occupied):
                   f"trying up to {len(shortlist)} direct downloads", flush=True)
             for _, identifier, url, row in shortlist:
                 output = directory / f"youtube-auto-{index}-{identifier}.mp4"
+                mirror_url = None
                 try:
                     fetch_video(url, output, cookies)
-                    if not any(s["codec_type"] == "video" for s in production.inspect(output)["streams"]):
-                        print(f"YouTube scene {index}, {identifier}: no video stream", flush=True)
-                        continue
-                except subprocess.TimeoutExpired:
-                    print(f"YouTube scene {index}, {identifier}: download timed out", flush=True)
-                    continue
-                except (RuntimeError, ValueError) as error:
-                    reason = str(error) if not output.is_file() else "download could not be decoded"
+                except (RuntimeError, subprocess.TimeoutExpired) as error:
+                    reason = str(error) if isinstance(error, RuntimeError) else "download timed out"
                     print(f"YouTube scene {index}, {identifier}: {reason}", flush=True)
+                    mirror = archive_copy(identifier, directory)
+                    if not mirror:
+                        continue
+                    output, mirror_url = mirror
+                try:
+                    if not any(s["codec_type"] == "video" for s in production.inspect(output)["streams"]):
+                        continue
+                except (RuntimeError, ValueError):
                     continue
                 assets[index] = {
-                    "path": str(output), "url": url, "type": "YouTube footage",
+                    "path": str(output), "url": url,
+                    "type": "Internet Archive mirror" if mirror_url else "YouTube footage",
+                    **({"acquired_from": mirror_url} if mirror_url else {}),
                     "credit": f"{row.get('title') or identifier} — {row.get('uploader') or 'YouTube'}",
                     "license": row.get("license") or "License not reported",
                 }
