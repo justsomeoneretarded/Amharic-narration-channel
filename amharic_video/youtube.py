@@ -66,7 +66,19 @@ def fetch_video(url, output, cookies):
         "-f", "bv[ext=mp4][height<=720]/b[ext=mp4][height<=720]",
         "-o", str(output), url,
     ], cookies, 150)
-    return result.returncode == 0 and output.is_file()
+    if result.returncode == 0 and output.is_file():
+        return
+    detail = result.stderr.decode(errors="replace").casefold()
+    for markers, reason in (
+        (("not a bot", "not a robot"), "YouTube requested bot verification"),
+        (("sign in", "cookies are no longer valid", "login required"), "YouTube requested sign-in"),
+        (("403", "forbidden"), "the video server refused access (HTTP 403)"),
+        (("requested format is not available", "no video formats"), "no compatible video format"),
+        (("larger than max-filesize", "exceeds", "max-filesize"), "the video exceeded the download limit"),
+    ):
+        if any(marker in detail for marker in markers):
+            raise RuntimeError(reason)
+    raise RuntimeError("yt-dlp could not download the video")
 
 
 def metadata(args, cookies):
@@ -116,31 +128,29 @@ def discover(episode, directory, occupied):
                     if re.fullmatch(r"[A-Za-z0-9_-]{11}", identifier):
                         results.setdefault(identifier, hit)
             print(f"YouTube scene {index}: {len(results)} unique results before checks", flush=True)
-            ranked = sorted(results, key=lambda identifier: relevance(results[identifier], specific, context), reverse=True)
-            candidates = []
-            metadata_failures = 0
-            for identifier in ranked[:12]:
+            ranked = []
+            for identifier, row in results.items():
                 url = "https://www.youtube.com/watch?v=" + identifier
-                if url in used:
-                    continue
-                try:
-                    row = metadata([url], cookies)
-                except (RuntimeError, ValueError, subprocess.TimeoutExpired):
-                    metadata_failures += 1
-                    continue
                 score = relevance(row, specific, context)
-                if score:
-                    candidates.append((score, identifier, url, row))
-            print(f"YouTube scene {index}: {len(candidates)} relevant candidates, "
-                  f"{metadata_failures} metadata failures", flush=True)
-            for _, identifier, url, row in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
+                if score and url not in used:
+                    ranked.append((score, identifier, url, row))
+            ranked.sort(key=lambda candidate: candidate[0], reverse=True)
+            shortlist = ranked[:6]
+            print(f"YouTube scene {index}: {len(ranked)} ranked matches; "
+                  f"trying up to {len(shortlist)} direct downloads", flush=True)
+            for _, identifier, url, row in shortlist:
                 output = directory / f"youtube-auto-{index}-{identifier}.mp4"
                 try:
-                    if not fetch_video(url, output, cookies):
-                        continue
+                    fetch_video(url, output, cookies)
                     if not any(s["codec_type"] == "video" for s in production.inspect(output)["streams"]):
+                        print(f"YouTube scene {index}, {identifier}: no video stream", flush=True)
                         continue
-                except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                except subprocess.TimeoutExpired:
+                    print(f"YouTube scene {index}, {identifier}: download timed out", flush=True)
+                    continue
+                except (RuntimeError, ValueError) as error:
+                    reason = str(error) if not output.is_file() else "download could not be decoded"
+                    print(f"YouTube scene {index}, {identifier}: {reason}", flush=True)
                     continue
                 assets[index] = {
                     "path": str(output), "url": url, "type": "YouTube footage",
@@ -150,7 +160,7 @@ def discover(episode, directory, occupied):
                 used.add(url)
                 print(f"Selected YouTube footage for scene {index}: {identifier}", flush=True)
                 break
-            if candidates and index not in assets:
+            if shortlist and index not in assets:
                 print(f"YouTube scene {index}: no relevant candidate could be downloaded and decoded", flush=True)
     finally:
         cookie_file.unlink(missing_ok=True)
@@ -172,13 +182,11 @@ def download(urls, directory, occupied, scene_count):
             print(f"Downloading supplied footage for scene {index}", flush=True)
             output = directory / f"youtube-{index}.mp4"
             try:
-                downloaded = fetch_video(url, output, cookies)
+                fetch_video(url, output, cookies)
             except FileNotFoundError:
                 raise RuntimeError("Install yt-dlp to use YouTube footage") from None
             except subprocess.TimeoutExpired:
                 raise RuntimeError(f"YouTube download timed out for scene {index}") from None
-            if not downloaded:
-                raise RuntimeError(f"YouTube download failed for scene {index}: {url}")
             assets[index] = {"path": str(output), "credit": "YouTube footage",
                              "license": "Supplied by the operator for reuse", "url": url}
     finally:

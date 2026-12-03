@@ -60,3 +60,19 @@ class ProvidersTest(unittest.TestCase):
         self.assertEqual(youtube.relevance({"title": "An embarrassed reaction to an awkward moment"},
                                            specific, context), 1)
         self.assertEqual(youtube.relevance({"title": "Traditional coffee pouring"}, specific, context), 0)
+
+    def test_youtube_uses_search_metadata_and_downloads_without_preflight(self):
+        from unittest.mock import patch
+
+        term = "spilled coffee on shirt"
+        episode = {"scenes": [{"media_search": [term]}]}
+        row = {"id": "abcdefghijk", "title": "Spilled coffee on shirt at work"}
+        with TemporaryDirectory() as directory, patch.dict("os.environ", {"YOUTUBE_COOKIES": ""}), \
+                patch("amharic_video.youtube.shutil.which", return_value="/usr/bin/yt-dlp"), \
+                patch("amharic_video.youtube.metadata", return_value={"entries": [row]}) as metadata, \
+                patch("amharic_video.youtube.fetch_video") as download, \
+                patch("amharic_video.youtube.production.inspect", return_value={"streams": [{"codec_type": "video"}]}):
+            assets = youtube.discover(episode, Path(directory), {})
+        metadata.assert_called_once_with(["--flat-playlist", f"ytsearch15:{term}"], [])
+        download.assert_called_once()
+        self.assertEqual(assets["1"]["url"], "https://www.youtube.com/watch?v=abcdefghijk")
