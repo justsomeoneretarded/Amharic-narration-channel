@@ -145,7 +145,7 @@ jobs:
               try:
                   cookies = prepare_cookies(root / "cookies.txt", value)
               except ValueError:
-                  raise SystemExit("The cookie secret failed Netscape-format validation") from None
+                  raise SystemExit("The cookie secret failed Netscape and browser JSON validation") from None
               print("YouTube cookie file parsed:", bool(cookies), flush=True)
               passed = 0
               for label, video in (("Spotlight candidate", "51IjYR66NUs"),

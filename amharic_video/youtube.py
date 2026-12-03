@@ -29,6 +29,38 @@ def video_url(value):
     return "https://www.youtube.com/watch?v=" + video
 
 
+def normalize_cookie_export(contents):
+    value = contents.strip().lstrip("\ufeff")
+    if value.startswith(("[", "{")):
+        rows = json.loads(value)
+        if isinstance(rows, dict):
+            rows = rows.get("cookies")
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("Expected a JSON array of browser cookies")
+        lines = ["# Netscape HTTP Cookie File"]
+        for row in rows:
+            domain = row.get("domain", "")
+            if not isinstance(domain, str) or not (
+                domain.lstrip(".").lower() == "youtube.com" or domain.lower().endswith(".youtube.com")
+            ):
+                continue
+            expires = row.get("expirationDate", row.get("expires"))
+            fields = [
+                ("#HttpOnly_" if row.get("httpOnly") else "") + domain,
+                "TRUE" if domain.startswith(".") else "FALSE",
+                row.get("path") or "/", "TRUE" if row.get("secure") else "FALSE",
+                str(int(expires)) if isinstance(expires, (int, float)) and expires > 0 else "0",
+                row.get("name"), row.get("value"),
+            ]
+            if any(not isinstance(field, str) or any(c in field for c in "\t\r\n") for field in fields):
+                raise ValueError("Invalid browser cookie fields")
+            lines.append("\t".join(fields))
+        return "\n".join(lines)
+    if "\n" not in value and r"\n" in value:
+        value = value.replace(r"\r\n", "\n").replace(r"\n", "\n").replace(r"\t", "\t")
+    return value
+
+
 def prepare_cookies(path, contents):
     if not contents.strip():
         return []
@@ -36,7 +68,7 @@ def prepare_cookies(path, contents):
         raise ValueError("YOUTUBE_COOKIES must be a YouTube cookies.txt export under 48 KB")
     path.touch(mode=0o600, exist_ok=False)
     try:
-        path.write_text(contents.strip() + "\n", encoding="utf-8")
+        path.write_text(normalize_cookie_export(contents) + "\n", encoding="utf-8")
         jar = MozillaCookieJar(str(path))
         jar.load(ignore_discard=True, ignore_expires=True)
         for cookie in list(jar):
@@ -48,7 +80,7 @@ def prepare_cookies(path, contents):
         jar.save(ignore_discard=True, ignore_expires=True)
     except (LoadError, OSError, ValueError):
         path.unlink(missing_ok=True)
-        raise ValueError("YOUTUBE_COOKIES must be a Netscape-format YouTube cookies.txt export") from None
+        raise ValueError("YOUTUBE_COOKIES must be a Netscape or browser JSON YouTube cookie export") from None
     return ["--cookies", str(path)]
 
 

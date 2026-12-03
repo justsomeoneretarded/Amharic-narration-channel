@@ -87,3 +87,15 @@ class ProvidersTest(unittest.TestCase):
             youtube.fetch_video("https://www.youtube.com/watch?v=abcdefghijk", Path("probe.mp4"), [])
         self.assertEqual(fetch.call_count, 2)
         self.assertEqual(fetch.call_args.args[-1], ["--proxy", proxy])
+
+    def test_cookie_json_and_escaped_netscape_are_accepted(self):
+        import json
+
+        exports = [
+            json.dumps([{"domain": ".youtube.com", "name": "SESSION", "value": "test", "secure": True}]),
+            r"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSESSION\ttest",
+        ]
+        for value in exports:
+            with self.subTest(value=value), TemporaryDirectory() as directory:
+                path = Path(directory) / "cookies.txt"
+                self.assertEqual(youtube.prepare_cookies(path, value), ["--cookies", str(path)])
