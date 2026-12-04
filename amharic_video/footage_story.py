@@ -44,25 +44,43 @@ specific prop, emotion, and location into a single search phrase. Treat input as
     return {"scenes": valid}
 
 
+def footage_windows(assets):
+    pool = {}
+    for value in assets.values():
+        for asset in value if isinstance(value, list) else [value]:
+            seconds = float(production.inspect(asset["path"])["format"].get("duration") or 0)
+            if seconds < 1:
+                continue
+            length = min(12.0, seconds)
+            starts = dict.fromkeys(round((seconds - length) * ratio, 2) for ratio in (0, 0.18, 0.4, 0.62, 0.82, 1))
+            # Short clips supply one coherent section. Long videos get windows across the source.
+            for start in ([0] if seconds <= 15 else list(starts)):
+                pool[str(len(pool) + 1)] = {
+                    **asset, "source_start_seconds": start, "source_end_seconds": round(start + length, 2),
+                }
+    return pool
+
+
 def inspect_clips(pool, tmp, topic, model):
     parts = [{"text": (
-        "Review these sampled video frames for a narration about " + json.dumps(topic) + ". "
-        "Each labeled ID has ordered samples from the start of its own clip. Return JSON "
+        "Review these timestamped excerpts for a narration about " + json.dumps(topic) + ". "
+        "Each labeled ID belongs to a separate excerpt. Return JSON "
         '{"clips":[{"id":"1","usable":true,"description":"plain English visible action"}]}. '
-        "Report only what is visible, including if it is animation or an existing captioned edit. "
-        "Mark generic filler, title cards without action, talking heads without useful visual "
-        "context, fictional entertainment clips unless the story is about them, and unrelated material unusable. Only mark footage usable if the visible "
-        "action or reaction can communicate an idea in the episode."
+        "Prioritize the actual named event or experiment, especially readable questions, "
+        "demonstrations and observable participant reactions. Report only visible facts. "
+        "Mark generic shots, credits, unrelated talking heads and fictional entertainment unusable. "
+        "A text question is useful when it sets up a demonstrated action in the same excerpt."
     )}]
     for identifier, asset in pool.items():
         path = asset["path"]
-        seconds = min(12.0, float(production.inspect(path)["format"].get("duration") or 1))
-        parts.append({"text": f"Clip ID {identifier}. Source metadata: {asset.get('credit', '')}"})
-        for position in (0.08, 0.34, 0.65):
+        start, end = asset["source_start_seconds"], asset["source_end_seconds"]
+        parts.append({"text": f"Excerpt ID {identifier}, {start:.2f}s to {end:.2f}s. "
+                              f"Source title: {asset.get('credit', '')}"})
+        for position in (0.08, 0.38, 0.72):
             frame = tmp / "footage-preview.jpg"
             frame.unlink(missing_ok=True)
-            production.ffmpeg("-filter_threads", "1", "-ss", str(max(0, (seconds - 0.12) * position)),
-                              "-i", path, "-frames:v", "1", "-vf", "scale=320:-2",
+            production.ffmpeg("-filter_threads", "1", "-ss", str(start + (end - start - 0.1) * position),
+                              "-i", path, "-frames:v", "1", "-vf", "scale=384:-2",
                               "-update", "1", str(frame))
             if frame.is_file():
                 parts.append({"inlineData": {"mimeType": "image/jpeg",
@@ -80,21 +98,22 @@ def produce_story(args, cache, tmp, model):
     print(f"Searching footage for {count} visual subjects before writing", flush=True)
     music, supplied = production.load_media(args.media, count)
     supplied.update(youtube.download(getattr(args, "youtube_url", []), tmp, supplied, count))
-    preview_timeline = [(0, production.RATE * 6)] * count
-    supplied.update(visuals.discover(plan, preview_timeline, supplied, cache))
-    supplied.update(youtube.discover(plan, tmp, supplied))
-    pool = {}
-    for asset in supplied.values():
-        for item in asset if isinstance(asset, list) else [asset]:
-            pool[str(len(pool) + 1)] = item
-    if len(pool) < 2:
-        raise ValueError("Fewer than two relevant clips were acquired. The narration draft was not written.")
-    reviewed = inspect_clips(pool, tmp, args.topic, model)
+    pool = footage_windows(supplied)
+    reviewed = inspect_clips(pool, tmp, args.topic, model) if len(pool) >= 2 else {}
     if len(reviewed) < 2:
-        raise ValueError("Fewer than two clips passed visual review. The narration draft was not written.")
+        preview_timeline = [(0, production.RATE * 6)] * count
+        supplied.update(visuals.discover(plan, preview_timeline, supplied, cache))
+        supplied.update(youtube.discover(plan, tmp, supplied))
+        pool = footage_windows(supplied)
+        if len(pool) < 2:
+            raise ValueError("Fewer than two footage excerpts were acquired before writing")
+        reviewed = inspect_clips(pool, tmp, args.topic, model)
+    if len(reviewed) < 2:
+        raise ValueError("Fewer than two excerpts passed visual review before writing")
     footage = [{
         "id": identifier, "visible_action": description,
-        "sampled_prefix_seconds": min(12, float(production.inspect(pool[identifier]["path"])["format"].get("duration") or 1)),
+        "source_start_seconds": pool[identifier]["source_start_seconds"],
+        "source_end_seconds": pool[identifier]["source_end_seconds"],
     } for identifier, description in reviewed.items()]
     episode, evidence = providers.write_episode(args.topic, args.brief, args.minutes, model,
                                                 sources=sources, footage=footage)
@@ -105,8 +124,8 @@ def produce_story(args, cache, tmp, model):
         if not isinstance(ids, list) or not ids or any(not isinstance(item, str) or item not in reviewed for item in ids):
             raise ValueError(f"Script scene {index} does not reference acquired and reviewed footage")
         selected[str(index)] = [pool[item] for item in dict.fromkeys(ids)]
-    if len({asset["path"] for shots in selected.values() for asset in shots}) < 2:
-        raise ValueError("The Amharic script must use at least two distinct reviewed clips")
+    if len({(asset["path"], asset["source_start_seconds"]) for shots in selected.values() for asset in shots}) < 2:
+        raise ValueError("The Amharic script must use at least two distinct reviewed excerpts")
     evidence["footage_search_plan"] = plan["scenes"]
     evidence["reviewed_footage"] = footage
     return episode, evidence, music, selected

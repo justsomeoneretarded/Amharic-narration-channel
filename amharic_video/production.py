@@ -221,8 +221,12 @@ def visual_input(asset, image, seconds):
         visual = next((s for s in inspect(path)["streams"] if s["codec_type"] == "video"), None)
         if visual is None:
             raise ValueError(f"No video or image stream in {path}")
-        return ["-i", path], (
-            "scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+        start = asset.get("source_start_seconds")
+        end = asset.get("source_end_seconds")
+        inputs = ["-i", path] if start is None else ["-ss", str(start), "-i", path]
+        trim = f"trim=duration={end - start},setpts=PTS-STARTPTS," if start is not None else ""
+        return inputs, (
+            trim + "scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,"
             "pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x111827,setsar=1,"
             f"fps={FPS},tpad=stop_mode=clone:stop_duration={seconds:.4f}"
         )
@@ -315,7 +319,7 @@ def render(episode, scenes, music, visuals, generate, cache, tmp):
 
     (tmp / "overlay.txt").write_text("\n".join(wrap(episode["thumbnail_text"], 17)), encoding="utf-8")
     if first_supplied:
-        thumbnail_input = ["-i", first_supplied]
+        thumbnail_input = ["-ss", "1", "-i", str(tmp / "final.mp4")]
     elif first_image:
         thumbnail_input = ["-i", str(first_image)]
     else:

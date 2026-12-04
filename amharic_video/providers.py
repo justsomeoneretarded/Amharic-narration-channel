@@ -98,7 +98,8 @@ Use conceptual illustrations for real people and events. Avoid repeating visuals
         prompt += """
 The video already has acquired clips. They are listed in footage with descriptions from
 actual sampled frames. Build the story around the things viewers can see. Give every scene
-a footage_ids array listing one or more exact IDs from that list, in playback order.
+a footage_ids array listing one or more exact IDs from that list, in playback order. Put the most concrete visual first and tie the opening
+line to it. Pace each scene to the combined source time of its excerpts.
 Pair actions and reactions from separate clips when useful. Explain abstract ideas with
 the available shots, and present illustrative footage as examples, never as archival
 proof. Drop an anecdote if available footage cannot support it. Avoid recycling clips.
