@@ -31,6 +31,8 @@ def main():
     parser.add_argument("--media", type=Path, help="JSON manifest of your footage, stills, or music")
     parser.add_argument("--youtube-url", action="append", default=[],
                         help="YouTube clip cleared for reuse; repeat to fill scenes in order")
+    parser.add_argument("--precise-captions", action="store_true",
+                        help="Record separate subtitle cues and measure their start and end times")
     parser.add_argument("--output", type=Path, default=Path("work/output"))
     parser.add_argument("--cache", type=Path, default=Path("work/cache"))
     args = parser.parse_args()
@@ -86,7 +88,8 @@ def produce(args, fixture=None):
         production.save_json(tmp / "research.json", evidence)
         if not args.plan_only:
             print("Creating Amharic narration and timed subtitles", flush=True)
-            timeline = production.narrate(episode, args.voice, cache, tmp, fixture)
+            precise = getattr(args, "precise_captions", False)
+            timeline = production.narrate(episode, args.voice, cache, tmp, fixture, precise)
             if not footage_first:
                 visuals.update(youtube.download(getattr(args, "youtube_url", []), tmp, visuals, len(timeline)))
             if not footage_first and getattr(args, "source_visuals", False):
@@ -97,7 +100,7 @@ def produce(args, fixture=None):
                     raise ValueError("No matching source footage for scenes " + ", ".join(missing)
                                      + ". Supply matching footage or explicitly enable illustrations.")
             records = production.render(episode, timeline, music, visuals, args.illustrate, cache, tmp)
-            production.package(episode, records, music, tmp, args.minutes)
+            production.package(episode, records, music, tmp, args.minutes, precise)
         files = ("episode.json", "research.json") if args.plan_only else DELIVERABLES
         for name in files:
             (tmp / name).rename(delivery / name)

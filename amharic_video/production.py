@@ -150,11 +150,13 @@ def record_batch(text, voice, model, cache, tmp, fixture):
     return write_bytes(path, normalized.read_bytes(), read_wave)
 
 
-def narrate(episode, voice, cache, tmp, fixture=None):
+def narrate(episode, voice, cache, tmp, fixture=None, precise=False):
     subtitles, scenes = [], []
     position = 0
     model = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
     batches = list(narration_batches(episode))
+    if precise:
+        batches = [[cue] for batch in batches for cue in batch]
     with wave.open(str(tmp / "narration.wav"), "wb") as master:
         master.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
         for number, batch in enumerate(batches, 1):
@@ -334,7 +336,7 @@ def render(episode, scenes, music, visuals, generate, cache, tmp):
     return records
 
 
-def package(episode, records, music, tmp, target_minutes):
+def package(episode, records, music, tmp, target_minutes, precise=False):
     movie = inspect(tmp / "final.mp4")
     streams = {stream["codec_type"]: stream for stream in movie["streams"]}
     if not {"video", "audio"} <= streams.keys():
@@ -417,7 +419,8 @@ def package(episode, records, music, tmp, target_minutes):
     save_json(tmp / "quality.json", {
         "duration_seconds": seconds, "target_minutes": target_minutes,
         "within_20_percent_of_target": abs(seconds - target_minutes * 60) <= target_minutes * 12,
-        "caption_timing": "Estimated within measured narration sections",
+        "caption_timing": ("Measured from individual spoken cues" if precise
+                           else "Estimated within measured narration sections"),
         "has_audio_and_video": True, "decoded_successfully": True, "scene_count": len(episode["scenes"]),
         "shot_count": len(records),
         "black_intervals_seconds": black,

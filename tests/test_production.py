@@ -67,3 +67,17 @@ class ProductionTest(unittest.TestCase):
             metadata = json.loads((output / "youtube.json").read_text(encoding="utf-8"))
             self.assertTrue(metadata["contains_ai_illustrations"])
             self.assertEqual(inspect(output / "thumbnail.jpg")["streams"][0]["width"], 1280)
+
+    def test_precise_caption_timing_uses_individual_recordings(self):
+        from unittest.mock import patch
+        from amharic_video.production import narrate
+
+        episode = {"scenes": [{"cues": ["የመጀመሪያ ሐረግ", "ሁለተኛ ሐረግ"]}]}
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "amharic_video.production.record_batch", side_effect=[b"\x01\0" * 24000, b"\x01\0" * 48000]
+        ) as record:
+            root = Path(directory)
+            self.assertEqual(narrate(episode, "Kore", root, root, precise=True), [(0, 72000)])
+            self.assertIn("00:00:01,000 --> 00:00:03,000",
+                          (root / "captions.am.srt").read_text(encoding="utf-8"))
+            self.assertEqual([call.args[0] for call in record.call_args_list], episode["scenes"][0]["cues"])

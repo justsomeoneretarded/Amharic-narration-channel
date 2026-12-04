@@ -32,6 +32,10 @@ on:
       youtube_urls:
         description: Optional space-separated YouTube video links you have permission to reuse
         type: string
+      precise_captions:
+        description: Record individual subtitle cues for measured timing (more voice requests)
+        type: boolean
+        default: false
       illustrate:
         description: Allow Gemini illustrations when directly relevant footage is unavailable
         type: boolean
@@ -95,6 +99,7 @@ jobs:
           MINUTES: ${{ inputs.minutes }}
           VOICE: ${{ inputs.voice }}
           MODE: ${{ inputs.mode }}
+          PRECISE_CAPTIONS: ${{ inputs.precise_captions }}
           ILLUSTRATE: ${{ inputs.illustrate }}
         run: |
           args=(--minutes="$MINUTES" --voice="$VOICE")
@@ -108,6 +113,7 @@ jobs:
             args+=(--topic="$TOPIC" --brief="$BRIEF")
           fi
           if [[ "$MODE" == plan ]]; then args+=(--plan-only); fi
+          if [[ "$PRECISE_CAPTIONS" == true ]]; then args+=(--precise-captions); fi
           if [[ "$ILLUSTRATE" == true ]]; then args+=(--illustrate); fi
           if [[ -n "$MEDIA_MANIFEST" ]]; then
             manifest=$(realpath -e -- "$MEDIA_MANIFEST")
