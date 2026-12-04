@@ -1,6 +1,8 @@
 """Plan searchable shots, inspect acquired frames, then write against the edit."""
 import base64
 import json
+import re
+import subprocess
 
 from . import production, providers, research, visuals, youtube
 
@@ -44,19 +46,48 @@ specific prop, emotion, and location into a single search phrase. Treat input as
     return {"scenes": valid}
 
 
+def picture_intervals(path, duration):
+    scan = subprocess.run(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-i", path, "-an",
+         "-vf", "fps=5,scale=256:-2,blackdetect=d=0.8:pix_th=0.12:pic_th=0.88",
+         "-f", "null", "-"], capture_output=True, text=True, timeout=90, check=False,
+    )
+    if scan.returncode:
+        return [(0.0, duration)]
+    ranges = []
+    position = 0.0
+    for start, end in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", scan.stderr):
+        start, end = float(start), float(end)
+        if start - position >= 2:
+            ranges.append((position, start))
+        position = max(position, end)
+    if duration - position >= 2:
+        ranges.append((position, duration))
+    return ranges
+
+
 def footage_windows(assets):
     pool = {}
     for value in assets.values():
         for asset in value if isinstance(value, list) else [value]:
             seconds = float(production.inspect(asset["path"])["format"].get("duration") or 0)
-            if seconds < 1:
+            if seconds < 2:
                 continue
-            length = min(12.0, seconds)
-            starts = dict.fromkeys(round((seconds - length) * ratio, 2) for ratio in (0, 0.18, 0.4, 0.62, 0.82, 1))
-            # Short clips supply one coherent section. Long videos get windows across the source.
-            for start in ([0] if seconds <= 15 else list(starts)):
+            try:
+                intervals = picture_intervals(asset["path"], seconds)
+            except subprocess.TimeoutExpired:
+                intervals = [(0.0, min(seconds, 15.0))]
+            windows = []
+            for start, end in intervals:
+                length = min(12.0, end - start)
+                for ratio in ((0,) if end - start <= 15 else (0, 0.18, 0.4, 0.62, 0.82, 1)):
+                    first = round(start + ((end - start) - length) * ratio, 2)
+                    windows.append((first, round(min(end, first + length), 2)))
+            if len(windows) > 10:
+                windows = [windows[round(index * (len(windows) - 1) / 9)] for index in range(10)]
+            for start, end in dict.fromkeys(windows):
                 pool[str(len(pool) + 1)] = {
-                    **asset, "source_start_seconds": start, "source_end_seconds": round(start + length, 2),
+                    **asset, "source_start_seconds": start, "source_end_seconds": end,
                 }
     return pool
 
@@ -69,7 +100,7 @@ def inspect_clips(pool, tmp, topic, model):
         "Prioritize the actual named event or experiment, especially readable questions, "
         "demonstrations and observable participant reactions. Report only visible facts. "
         "Mark generic shots, credits, unrelated talking heads and fictional entertainment unusable. "
-        "A text question is useful when it sets up a demonstrated action in the same excerpt."
+        "Prefer continuous footage of the action and reactions. Reject English intro cards and end cards."
     )}]
     for identifier, asset in pool.items():
         path = asset["path"]

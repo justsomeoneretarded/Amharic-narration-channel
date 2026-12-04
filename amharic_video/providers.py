@@ -73,7 +73,7 @@ the specific topic. Start with a concrete hook, explain unfamiliar ideas with ex
 and conclude naturally without filler. Write natural, contemporary Amharic intended to be
 spoken. Read every line as if speaking to a person beside you. Use short, idiomatic
 sentences and one consistent register. Avoid stiff translations, repeated questions,
-blanket claims about how everybody behaves, and generic motivational endings. Open
+blanket claims about how everybody behaves, and generic motivational endings. Describe the bias as a tendency to overestimate attention, rather than a claim that nobody ever notices. Open
 with a specific moment. Keep the arc visible by giving each scene a new concrete action
 and camera composition. Spell out abbreviations and numbers as naturally spoken and use Amharic phonetic
 forms when needed. Target the requested duration at roughly 125 words per minute.
